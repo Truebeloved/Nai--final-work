@@ -204,53 +204,6 @@ var ZOMBIES = {
 
 var TOTAL_WAVES = 12;
 
-function buildWaves() {
-  var waves = [];
-  for (var i = 0; i < TOTAL_WAVES; i++) {
-    var list = [];
-    if (i === TOTAL_WAVES - 1) {
-      list = ['boss', 'flag', 'bucket', 'bucket', 'cone', 'cone', 'cone', 'normal',
-              'normal', 'normal', 'cone', 'normal', 'normal', 'normal'];
-    } else {
-      var big = (i === 5);
-      var count = 2 + Math.floor(i * 0.45);
-      if (big) count = Math.round(count * 1.5) + 1;
-      var pool = ['normal'];
-      if (i >= 1) pool.push('cone');
-      if (i >= 3) pool.push('bucket');
-      if (i >= 8) pool.push('cone', 'cone');
-      var bucketCount = 0;
-      var maxBucket = i >= 9 ? 3 : (i >= 6 ? 2 : 1);
-      for (var k = 0; k < count; k++) {
-        var pick = pool[(Math.random() * pool.length) | 0];
-        if (pick === 'bucket') {
-          if (bucketCount >= maxBucket) pick = 'cone';
-          else bucketCount++;
-        }
-        list.push(pick);
-      }
-      if (big) list.unshift('flag');
-    }
-    var lastRow = 2;
-    var items = [];
-    for (var j = 0; j < list.length; j++) {
-      var isBossUnit = (list[j] === 'boss');
-      var row = isBossUnit ? 2 : ((Math.random() * ROWS) | 0);
-      if (!isBossUnit && row === lastRow) row = (row + 1 + ((Math.random() * 3) | 0)) % ROWS;
-      lastRow = row;
-      items.push({
-        type: list[j],
-        row: row,
-        delay: isBossUnit ? 0 : ((i === TOTAL_WAVES - 1) ? rand(0.3, 0.8) : rand(0.4, 1.0))
-      });
-    }
-    var isBig = (i === 5 || i === TOTAL_WAVES - 1);
-    var bossWave = list.indexOf('boss') >= 0;
-    waves.push({ list: items, big: isBig, bossWave: bossWave, delay: isBig ? 30 : 21 });
-  }
-  return waves;
-}
-
 
 /* ============================================================
  *  肉鸽模式（集成战略风格）
@@ -1471,6 +1424,7 @@ function pickMetaChoice(i) {
 function goRogueMap() {
   state.hover = null;
   state.status = 'rogue_map';
+  saveRogueRun();
 }
 
 /* ---- 肉鸽：流程 ---- */
@@ -1543,6 +1497,7 @@ function pickRogueNode(idx) {
 var ROGUE_BATTLE_MAPS = ['day', 'night', 'pool', 'poolnight', 'fog', 'roof'];
 function startRogueBattle(diff) {
   run.difficulty = diff;
+  run.doubleBoss = false;
   if (diff === 'boss') {
     run.mapKey = 'roof';
   } else if (diff === 'bowling') {
@@ -1565,7 +1520,7 @@ function startRogueBattle(diff) {
     if (run && run.relics && run.relics.indexOf('vaseInvite') >= 0) {
       var lastBossWave = state.waves && state.waves.length ? state.waves[state.waves.length - 1] : null;
       var bossCnt = 0;
-      if (lastBossWave && lastBossWave.list) for (var bci = 0; bci < lastBossWave.list.length; bci++) if (PVZ_ZOMBIES[lastBossWave.list[bci].type] && PVZ_ZOMBIES[lastBossWave.list[bci].type].isBoss) bossCnt++;
+      if (lastBossWave && lastBossWave.list) for (var bci = 0; bci < lastBossWave.list.length; bci++) if (ZOMBIES[lastBossWave.list[bci].type] && ZOMBIES[lastBossWave.list[bci].type].isBoss) bossCnt++;
       showBanner(bossCnt >= 2 ? '敲罐邀请函生效：双 BOSS 降临（僵尸大王 + 罐中王）！' : '敲罐邀请函生效：最终决战·罐中王！', 2.6, '#FFB86A');
     } else showBanner('最终决战：僵尸大王！', 2.4, '#FF4A4A');
   }
@@ -1673,6 +1628,7 @@ function applyRogueBossVariant(waves) {
   for (var j = 0; j < rest.length; j++) list.push(rest[j]);
   last.list = list;
   last.doubleBoss = doubleBoss;
+  if (run) run.doubleBoss = doubleBoss;
   return waves;
 }
 
@@ -2009,6 +1965,7 @@ function rogueWin() {
 
   if (diff === 'boss') {
     run.cleared = true;
+    clearRogueSave();
     state.banner = null;
     sfx('win');
     if (run.pendingGrants > 0) { openMetaChoice('rogue_over'); return; }
@@ -2026,6 +1983,7 @@ function rogueWin() {
 
 function rogueFail() {
   run.failed = true;
+  clearRogueSave();
   achMax('rogueLayerMax', (run.layer || 0) + 1);
   checkAchievements();
   run.eventBattle = null;
@@ -2242,11 +2200,6 @@ function buildShop() {
   while (n + plantN < 4 && legendPool.length) {
     var lid2 = legendPool.pop();
     items.push({ kind: 'relic', id: lid2, price: relicPrice(RELICS[lid2]), sold: false });
-    n++;
-  }
-  if (plantN < 2 && n + plantN < 4 && pool.length > n) {
-    var d2 = RELICS[pool[n]];
-    items.push({ kind: 'relic', id: pool[n], price: relicPrice(d2), sold: false });
     n++;
   }
   // 除草机：肉鸽里的稀缺资源，商店限量供应 1 辆
@@ -2516,7 +2469,7 @@ function handleIzombieDown(x, y) {
 function newGame(mode) {
   mode = mode || 'adventure';
   if (mode !== 'rogue') run = null;
-  var mapKey = (mode === 'rogue') ? ((run && run.mapKey) || 'day') : (classicMap || 'day');
+  var mapKey = (mode === 'rogue') ? ((run && run.mapKey) || 'day') : (mode === 'izombie' ? 'day' : (classicMap || 'day'));
   var M = CLASSIC_MAPS[mapKey] || CLASSIC_MAPS.day;
   unlockCodex('map', M.key);
   setGridRows(M.rows);
@@ -2759,6 +2712,26 @@ function spendCard(card, def) {
   card.cd = def.cd * ((state.rc && state.rc.cdMul) || 1);
 }
 
+function canPlantAt(col, row, key) {
+  var def = PLANTS[key];
+  if (!def) return false;
+  var existing = null;
+  for (var i = 0; i < state.plants.length; i++) {
+    if (state.plants[i].col === col && state.plants[i].row === row && !state.plants[i].dead) { existing = state.plants[i]; break; }
+  }
+  if (def.cls) {
+    var water = isWaterCell(col, row);
+    var aquatic = !!def.aquatic;
+    if (key === 'waterpot' && water) return false;
+    if (key === 'pumpkin' && existing && existing.type !== 'pumpkin' && !existing.pumpkinHp) return true;
+    if (water && !aquatic && !(existing && existing.type === 'lilypad')) return false;
+    if (!water && aquatic && !(existing && existing.type === 'waterpot')) return false;
+    if (existing && existing.type === 'pumpkin' && key !== 'pumpkin') return true;
+    if (existing && (existing.type === 'lilypad' || existing.type === 'waterpot') && key !== existing.type) return true;
+  }
+  return !existing;
+}
+
 function tryPlant(col, row, key) {
   var def = PLANTS[key];
   var card = null;
@@ -2923,6 +2896,15 @@ function bossDefeated(z) {
   achAdd('bossKills', 1);
   if (z.type === 'vaseboss') achAdd('vaseBossKills', 1);
   checkAchievements();
+  // 双 BOSS 战时，需全部 BOSS 都被击败才清场
+  for (var bi = 0; bi < state.zombies.length; bi++) {
+    var ob = state.zombies[bi];
+    if (ob !== z && ob.isBoss && !ob.dying) return;
+  }
+  for (var qi = 0; qi < state.spawnQueue.length; qi++) {
+    var qdef = ZOMBIES[state.spawnQueue[qi].type];
+    if (qdef && qdef.isBoss) return;
+  }
   state.spawnQueue = [];
   state.waveIndex = Math.max(state.waveIndex, state.waves.length - 1);
   for (var i = 0; i < state.zombies.length; i++) {
@@ -3399,7 +3381,8 @@ function updateZombies(dt) {
       }
       if (z.phase === 1 && z.hp <= z.maxHp * 0.55) {
         z.phase = 2;
-        showBanner((z.type === 'vaseboss' ? '罐中王' : '僵尸大王') + ' 狂暴了！', 2.0, '#FF4A4A');
+        var bTitle = z.type === 'vaseboss' ? '罐中王' : (z.type === 'zomboss' ? '僵王博士' : '僵尸大王');
+        showBanner(bTitle + ' 狂暴了！', 2.0, '#FF4A4A');
         state.shake = Math.max(state.shake, 10);
         spawnParticles(z.x, cellY(z.row) - 30, 24, '#FF6A4A', 180, 200);
         sfx('wave');
@@ -3610,7 +3593,6 @@ function updateProjectiles(dt) {
       }
     }
     if (pr.kind === 'bowl') {
-      pr.x += pr.vx * dt;
       pr.spin += dt * 9;
       if (pr.x > W + 40) continue;
       for (var bq = 0; bq < st.zombies.length; bq++) {
@@ -4231,10 +4213,7 @@ function drawBoss(z, t) {
   }
 
   if (z.type === 'vaseboss') {
-    if (z.dying) { ctx.rotate(clamp(z.dyingT, 0, 0.7) * 1.6); ctx.globalAlpha = Math.max(0, 1 - z.dyingT / 0.7); }
     // 罐中王：坐在巨大罐子里的僵尸王
-    ctx.fillStyle = 'rgba(0,0,0,0.26)';
-    ctx.beginPath(); ctx.ellipse(0, 2, 38, 10, 0, 0, TAU); ctx.fill();
     var pg = ctx.createLinearGradient(-40, 0, 40, 0);
     pg.addColorStop(0, '#A8552A');
     pg.addColorStop(0.42, '#E39A5C');
@@ -5564,9 +5543,10 @@ function drawPlacementPreview(t) {
   }
 
   if (state.selected === 'bowl') {
+    var bowlItem = state.bowl && state.bowl.belt[state.bowlSel];
     ctx.save();
     ctx.globalAlpha = 0.55;
-    drawBowlNutShape(cx, cy, false);
+    drawBowlNutShape(cx, cy, !!(bowlItem && bowlItem.kind === 'explode'));
     ctx.restore();
     return;
   }
@@ -5582,9 +5562,10 @@ function drawPlacementPreview(t) {
     return;
   }
 
+  var canPlace = canPlantAt(col, row, state.selected);
   ctx.save();
   roundRect(ctx, cx - 46, cy - 47, 92, 94, 10);
-  if (occupied) {
+  if (!canPlace) {
     ctx.fillStyle = 'rgba(255,70,60,0.22)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,110,90,0.85)';
@@ -6855,7 +6836,7 @@ function drawZombiePreviewShape(key, x, y, scale, t) {
     armor: zd.armor || 0, armorMax: zd.armor || 0, armorType: zd.armorType,
     submerge: false, vehicle: !!zd.vehicle, jackbox: !!zd.jackbox, catapult: !!zd.catapult,
     plantHead: zd.plantHead, red: !!zd.red, enrage: zd.enrage, smash: !!zd.smash,
-    bungee: false, yOff: 0, jumps: zd.jumps || 0, hitFlash: 0
+    bungee: false, yOff: 0, jumps: zd.jumps || (zd.jump ? 1 : 0), hitFlash: 0
   };
   ctx.save();
   ctx.translate(x, y + 34 * scale);
@@ -7275,6 +7256,7 @@ function drawEndOverlay(isWin) {
   var title = isWin ? '胜利！' : '僵尸闯进了你家！';
   if (state.mode === 'vase') title = isWin ? '罐子全砸完啦！' : '僵尸冲进草坪了！';
   else if (state.mode === 'boss') title = isWin ? 'BOSS 击败！' : '僵尸大王 赢了这局！';
+  else if (state.mode === 'izombie') title = isWin ? '脑子全吃光啦！' : '阳光耗尽，进攻失败！';
   ctx.strokeText(title, W / 2, 226);
   ctx.fillStyle = isWin ? '#FFE066' : '#FF7A6A';
   ctx.fillText(title, W / 2, 226);
@@ -7284,6 +7266,10 @@ function drawEndOverlay(isWin) {
     sub = '击倒僵尸 ' + state.kills + ' 只';
   } else if (state.mode === 'boss') {
     sub = isWin ? '成功击败僵尸大王 · 击倒僵尸 ' + state.kills + ' 只' : '击倒僵尸 ' + state.kills + ' 只';
+  } else if (state.mode === 'izombie' && state.iz && state.iz.brains) {
+    var izEaten = 0;
+    for (var ie = 0; ie < state.iz.brains.length; ie++) if (!state.iz.brains[ie]) izEaten++;
+    sub = '吃掉脑子 ' + izEaten + ' / ' + state.iz.brains.length;
   } else {
     sub = '击倒僵尸 ' + state.kills + ' 只 · 撑到第 ' + Math.max(1, state.waveIndex + 1) + ' 波';
   }
@@ -7305,7 +7291,7 @@ function render() {
     drawMenu(t);
     return;
   }
-  if (state.status === 'rogue_confirm') { drawMenu(state.animT); drawRogueConfirm(); return; }
+  if (state.status === 'rogue_confirm') { drawMenu(state.menuT); drawRogueConfirm(); return; }
   if (state.status === 'rogue_map') { drawRogueMap(); return; }
   if (state.status === 'rogue_event') { drawRogueEvent(); return; }
   if (state.status === 'rogue_shop') { drawRogueShop(); return; }
@@ -7722,7 +7708,7 @@ var PVZ_PLANTS = {
   garlic:      { name: '奶蒜',       cost: 50,  hp: 400, cd: 7.5, cls: true, kind: 'garlic', desc: '被啃食后让僵尸换到相邻行' },
   spikeweed:   { name: '奶刺',       cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'spike', dps: 20, desc: '扎伤经过的僵尸，每秒 20 伤害' },
   spikerock:   { name: '奶刺王',     cost: 125, hp: 300, cd: 7.5, cls: true, kind: 'spike', dps: 40, desc: '强化奶刺，每秒 40 伤害' },
-  umbrellaleaf: { name: '叶子保护奶', cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'passive', desc: '撑开叶子，保护周围植物（装饰效果）' },
+  umbrellaleaf: { name: '叶子保护奶', cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'passive', desc: '撑开叶子，保护周围 3×3 植物免受蹦极与投石攻击' },
   lilypad:     { name: '睡奶',       cost: 25,  hp: 300, cd: 7.5, cls: true, kind: 'lily', aquatic: true, desc: '铺在水面上，让普通植物可以种在水路' },
   flowerpot:   { name: '花奶',       cost: 25,  hp: 300, cd: 7.5, cls: true, kind: 'passive', desc: '花奶，便宜的小垫子' },
 
@@ -7789,7 +7775,7 @@ var PVZ_ZOMBIES = {
   bobsled:       { name: '雪橇车僵尸',     hp: 1200, speed: 36, dps: 80, vehicle: true, land: true, w: 1.4, min: 6 },
   yeti:          { name: '雪人僵尸',       hp: 1350, speed: 26, dps: 80, w: 1, min: 6 },
   catapult:      { name: '投石车僵尸',     hp: 850,  speed: 16, dps: 55, catapult: true, land: true, w: 1.4, min: 6 },
-  ladder:        { name: '梯子僵尸',       hp: 500,  speed: 24, dps: 55, jump: true, w: 3, min: 3 },
+  ladder:        { name: '梯子僵尸',       hp: 500,  armor: 500,  armorType: 'ladder',    speed: 24, dps: 55, jump: true, w: 3, min: 3 },
   bungee:        { name: '蹦极僵尸',       hp: 500,  speed: 0,  dps: 0,  bungee: true, w: 0.8, min: 6 },
   gargantuar:    { name: '巨人僵尸',       hp: 3000, speed: 10, dps: 0,  smash: true, big: true, w: 1.2, min: 8 },
   gargantuar_red: { name: '红眼巨人',      hp: 6000, speed: 10, dps: 0,  smash: true, big: true, red: true, w: 0.4, min: 9 },
@@ -7832,75 +7818,6 @@ var CLASSIC_MAPS = {
 };
 var CLASSIC_MAP_ORDER = ['day', 'night', 'pool', 'poolnight', 'fog', 'roof'];
 var CLASSIC_DEFAULT_DECK = ['sunflower', 'peashooter', 'wallnut', 'potatomine', 'snowpea', 'cherrybomb', 'repeater', 'cabbagepult', 'cactus', 'spikeweed'];
-var CLASSIC_WAVES = 10;
-
-/* ---- 经典模式波次生成 ---- */
-function buildClassicWaves(mapKey) {
-  var M = CLASSIC_MAPS[mapKey] || CLASSIC_MAPS.day;
-  var landRows = [], waterRows = [];
-  for (var r = 0; r < M.rows; r++) {
-    if (M.water.indexOf(r) >= 0) waterRows.push(r); else landRows.push(r);
-  }
-  var cands = [];
-  for (var k in PVZ_ZOMBIES) {
-    var zd = PVZ_ZOMBIES[k];
-    if (!zd.w || zd.w <= 0 || zd.isBoss) continue;
-    if (zd.water && !waterRows.length) continue;
-    cands.push(k);
-  }
-  var waves = [];
-  for (var w = 0; w < CLASSIC_WAVES; w++) {
-    var finalW = (w === CLASSIC_WAVES - 1);
-    var big = (w === 4 || finalW);
-    var WAVE_COUNTS = [1, 1, 2, 2, 4, 3, 3, 4, 4, 9];
-    var count = WAVE_COUNTS[w];
-    var list = [];
-    if (big) {
-      var fr = waterRows.length && Math.random() < 0.3 ? waterRows[0] : landRows[(Math.random() * landRows.length) | 0];
-      list.push({ type: 'flag', row: fr });
-    }
-    if (finalW && Math.random() < 0.35) {
-      list.push({ type: 'zomboss', row: landRows[(landRows.length / 2) | 0] });
-    }
-    for (var i = 0; i < count; i++) {
-      var total = 0, arr = [];
-      for (var c = 0; c < cands.length; c++) {
-        var kk = cands[c], zd2 = PVZ_ZOMBIES[kk];
-        if ((zd2.min || 0) > w) continue;
-        var wt = zd2.w;
-        if (finalW && (kk === 'gargantuar' || kk === 'gargantuar_red' || kk === 'football' || kk === 'bucket')) wt *= 2.4;
-        if (M.night && (kk === 'digger' || kk === 'balloon')) wt *= 1.6;
-        if (M.roof && (kk === 'catapult' || kk === 'ladder' || kk === 'bungee' || kk === 'balloon')) wt *= 2;
-        if (!M.night && kk === 'digger') wt *= 0.5;
-        if (waterRows.length && (kk === 'duckytube' || kk === 'snorkel' || kk === 'dolphinrider' || kk === 'zomboni' || kk === 'bobsled')) wt *= 1.7;
-        // 避免连续同一种过多：小权重微调
-        total += wt;
-        arr.push({ k: kk, w: wt });
-      }
-      var roll = Math.random() * total, pick = 'normal';
-      for (var c2 = 0; c2 < arr.length; c2++) { roll -= arr[c2].w; if (roll <= 0) { pick = arr[c2].k; break; } }
-      var zdef = PVZ_ZOMBIES[pick];
-      var row;
-      if (zdef.water) row = waterRows[(Math.random() * waterRows.length) | 0];
-      else if (zdef.flying) row = (Math.random() * M.rows) | 0;
-      else row = landRows[(Math.random() * landRows.length) | 0];
-      list.push({ type: pick, row: row });
-    }
-    // 打乱出场顺序
-    for (var s = list.length - 1; s > 0; s--) {
-      var j = (Math.random() * (s + 1)) | 0;
-      var tmp = list[s]; list[s] = list[j]; list[j] = tmp;
-    }
-    var items = [];
-    for (var m = 0; m < list.length; m++) {
-      items.push({ type: list[m].type, row: list[m].row, delay: big ? rand(0.22, 0.62) : rand(0.45, 1.05) });
-    }
-    if (items.length) items[0].delay = 0;
-    waves.push({ list: items, big: big, bossWave: false, delay: big ? 34 : 30 });
-  }
-  return waves;
-}
-
 /* ---- 冒险模式波次（12 波，地图感知，最终波僵尸大王） ---- */
 function buildAdventureWaves(mapKey) {
   var M = CLASSIC_MAPS[mapKey] || CLASSIC_MAPS.day;
@@ -8062,6 +7979,15 @@ function classicInitZombie(z, def) {
   }
 }
 
+/* ---- 检查某格是否受周围 3×3 叶子保护奶保护 ---- */
+function hasUmbrellaProtection(row, col, st) {
+  for (var i = 0; i < st.plants.length; i++) {
+    var u = st.plants[i];
+    if (!u.dead && u.type === 'umbrellaleaf' && Math.abs(u.row - row) <= 1 && Math.abs(u.col - col) <= 1) return u;
+  }
+  return null;
+}
+
 /* ---- 僵尸特殊状态：返回 true 表示本帧已处理完 ---- */
 function classicZombieSpecial(z, dt, st) {
   if (z.vaultT > 0) z.vaultT -= dt;
@@ -8083,10 +8009,18 @@ function classicZombieSpecial(z, dt, st) {
     if (z.bungeeT <= 0) {
       if (z.targetPlant && !z.targetPlant.dead) {
         var tp = z.targetPlant;
-        tp.dead = true;
-        spawnParticles(tp.x, tp.y, 12, '#B8E986', 120, 260);
-        addFloat(tp.x, tp.y - 30, '被偷走了！', '#FF9A6A');
-        sfx('shovel');
+        var umb = hasUmbrellaProtection(tp.row, tp.col, st);
+        if (umb) {
+          umb.pop = 0.4;
+          spawnParticles(umb.x, umb.y - 30, 12, '#7BD44A', 140, 200);
+          addFloat(tp.x, tp.y - 34, '弹飞！', '#B8FF9A');
+          sfx('hit');
+        } else {
+          tp.dead = true;
+          spawnParticles(tp.x, tp.y, 12, '#B8E986', 120, 260);
+          addFloat(tp.x, tp.y - 30, '被偷走了！', '#FF9A6A');
+          sfx('shovel');
+        }
         z.targetPlant = null;
         z.bungeeT = 1.6;
         z.yOff = 0;
@@ -8142,11 +8076,19 @@ function classicZombieSpecial(z, dt, st) {
           if (!tgt || pc.x > tgt.x) tgt = pc;
         }
         if (tgt) {
-          tgt.hp -= 160;
-          tgt.hurt = 0.1;
-          spawnParticles(tgt.x, tgt.y, 10, '#E58B3A', 120, 240);
-          addFloat(tgt.x, tgt.y - 30, '-160', '#FF9A6A');
-          sfx('hit');
+          var umbC = hasUmbrellaProtection(tgt.row, tgt.col, st);
+          if (umbC) {
+            umbC.pop = 0.4;
+            spawnParticles(tgt.x, tgt.y - 24, 8, '#7BD44A', 120, 180);
+            addFloat(tgt.x, tgt.y - 34, '挡住了！', '#B8FF9A');
+            sfx('hit');
+          } else {
+            tgt.hp -= 160;
+            tgt.hurt = 0.1;
+            spawnParticles(tgt.x, tgt.y, 10, '#E58B3A', 120, 240);
+            addFloat(tgt.x, tgt.y - 30, '-160', '#FF9A6A');
+            sfx('hit');
+          }
         }
       }
     }
@@ -8227,11 +8169,16 @@ function classicEatHook(z, target, dt, st) {
     return 'skip';
   }
   if (target.type === 'garlic') {
-    target.dead = true;
-    var nr = z.row;
-    while (nr === z.row && ROWS > 1) nr = (Math.random() * ROWS) | 0;
-    z.row = nr;
-    addFloat(z.x, cellY(nr) - 60, '换行！', '#FFF3B0');
+    var zWater = !!(PVZ_ZOMBIES[z.type] && PVZ_ZOMBIES[z.type].water);
+    var adj = [];
+    if (z.row > 0 && isWaterCell(0, z.row - 1) === zWater) adj.push(z.row - 1);
+    if (z.row < ROWS - 1 && isWaterCell(0, z.row + 1) === zWater) adj.push(z.row + 1);
+    if (!adj.length) return null;
+    target.hp -= 80;
+    target.hurt = 0.12;
+    if (target.hp <= 0) target.dead = true;
+    z.row = adj[(Math.random() * adj.length) | 0];
+    addFloat(z.x, cellY(z.row) - 60, '换行！', '#FFF3B0');
     sfx('hit');
     return 'skip';
   }
@@ -8500,20 +8447,32 @@ function classicUpdatePlant(p, def, dt, st) {
   } else if (kind === 'magnet') {
     p.timer -= dt;
     if (p.timer <= 0) {
-      var mt = null;
+      var mt = null, mMode = null;
       for (var mz2 = 0; mz2 < st.zombies.length; mz2++) {
         var zmag = st.zombies[mz2];
-        if (zmag.dying || zmag.charmed || !zmag.armor || zmag.armor <= 0) continue;
-        if (['bucket', 'helmet', 'door', 'ladder', 'pogo', 'jackbox'].indexOf(zmag.armorType) < 0) continue;
-        if (Math.abs(zmag.row - p.row) <= 1 && Math.abs(zmag.x - p.x) < CELL_W * 2.6) {
-          if (!mt || zmag.x < mt.x) mt = zmag;
-        }
+        if (zmag.dying || zmag.charmed) continue;
+        if (Math.abs(zmag.row - p.row) > 1 || Math.abs(zmag.x - p.x) >= CELL_W * 2.6) continue;
+        var mode = null;
+        if (zmag.armor > 0 && ['bucket', 'helmet', 'door', 'ladder'].indexOf(zmag.armorType) >= 0) mode = 'armor';
+        else if (zmag.type === 'pogo' && zmag.jumps > 0) mode = 'pogo';
+        else if (zmag.jackbox) mode = 'jackbox';
+        if (!mode) continue;
+        if (!mt || zmag.x < mt.x) { mt = zmag; mMode = mode; }
       }
       if (mt) {
-        mt.armor = 0;
-        mt.jumps = Math.min(mt.jumps || 0, 0);
+        var magMsg = '吸走护甲！';
+        if (mMode === 'armor') {
+          mt.armor = 0;
+          if (mt.type === 'ladder') mt.jumps = 0;
+        } else if (mMode === 'pogo') {
+          mt.jumps = 0;
+          magMsg = '吸走跳杆！';
+        } else if (mMode === 'jackbox') {
+          mt.jackbox = false;
+          magMsg = '吸走玩偶匣！';
+        }
         spawnParticles(mt.x, cellY(mt.row) - 40, 10, '#C0C8D0', 120, 160);
-        addFloat(mt.x, cellY(mt.row) - 60, '吸走护甲！', '#BFE8FF');
+        addFloat(mt.x, cellY(mt.row) - 60, magMsg, '#BFE8FF');
         sfx('shovel');
         p.pop = 0.4;
         p.timer = 14;
@@ -9164,7 +9123,7 @@ function drawClassicPlantEntity(p, t) {
   }
 
   // 血条
-  var showBar = p.type !== 'cherrybomb' && p.type !== 'jalapeno' && p.type !== 'iceshroom' && p.type !== 'doomshroom' && p.type !== 'coffee' && p.type !== 'blover';
+  var showBar = p.type !== 'cherrybomb' && p.type !== 'jalapeno' && p.type !== 'iceshroom' && p.type !== 'doomshroom' && p.type !== 'coffeebean' && p.type !== 'blover';
   if (showBar && (p.hp < p.maxHp || p.pumpkinHp > 0)) {
     var w = 46, x = p.x - w / 2, y = p.y - 54;
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -9338,7 +9297,7 @@ function drawPvzZombie(z, t) {
     }
   }
 
-  if (z.type === 'polevault' || z.type === 'pogo') {
+  if ((z.type === 'polevault' || z.type === 'pogo') && (z.jumps > 0 || z.vaultT > 0)) {
     z.vaultT = z.vaultT || 0;
     var lift = z.vaultT > 0 ? Math.sin(clamp(z.vaultT / 0.45, 0, 1) * Math.PI) * 50 : 0;
     ctx.translate(0, -lift);
@@ -9350,10 +9309,6 @@ function drawPvzZombie(z, t) {
     cEllipse(8, 6, 32, 12, '#5A9AC8');
     ctx.fillStyle = '#5A9AC8';
     ctx.beginPath(); ctx.moveTo(-24, 2); ctx.lineTo(-38, -8); ctx.lineTo(-30, 10); ctx.closePath(); ctx.fill();
-  }
-  if (z.type === 'ladder' && (!z.armor || z.armor <= 0)) {
-    ctx.strokeStyle = '#C89A4A'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(10, -96); ctx.lineTo(36, -30); ctx.stroke();
   }
   if (z.submerge) {
     cEllipse(8, -6, 30, 9, 'rgba(120,200,240,0.6)');
@@ -9374,7 +9329,7 @@ function drawPvzZombie(z, t) {
     ctx.fillStyle = '#FFD23C'; roundRect(ctx, -22, -96, 38, 14, 6); ctx.fill();
     cCircle(-3, -98, 8, '#FFE98A');
   }
-  if (z.type === 'jackinthebox') {
+  if (z.type === 'jackinthebox' && z.jackbox) {
     ctx.fillStyle = '#E5493C'; roundRect(ctx, -42, -44, 22, 26, 4); ctx.fill();
     ctx.fillStyle = '#FFD23C'; ctx.fillRect(-38, -40, 14, 4);
     ctx.strokeStyle = '#C89A4A'; ctx.lineWidth = 3;
@@ -9404,9 +9359,6 @@ function drawPvzZombie(z, t) {
     ctx.scale(0.56, 0.56);
     drawPvzPlantShape(z.plantHead, t, null);
     ctx.restore();
-  }
-  if (z.type === 'newspaper' && (!z.armor || z.armor <= 0)) {
-    ctx.fillStyle = '#F4F0DC'; roundRect(ctx, -36, -74, 38, 34, 3); ctx.fill();
   }
 
   // 减速冰霜
