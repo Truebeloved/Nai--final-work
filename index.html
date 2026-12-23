@@ -3492,9 +3492,10 @@ function getPlantPlacementState(col, row, key) {
       return { ok: false, reason: '已有保护壳' };
     }
     if (water && !aquatic && !(existing && existing.type === 'lilypad')) return { ok: false, reason: '需睡奶' };
-    if (!water && aquatic && !(existing && existing.type === 'waterpot')) return { ok: false, reason: '需奶盆' };
+    if (key === 'cattail' && existing && existing.type === 'lilypad') return { ok: false, reason: '猫尾草除外' };
+    if (!water && aquatic && !(existing && (existing.type === 'waterpot' || existing.type === 'lilypad' || (existing.type === 'flowerpot' && key === 'lilypad')))) return { ok: false, reason: '需奶盆' };
     if (!water && roof && key !== 'flowerpot' && key !== 'waterpot' && !state.conveyorBattle && state.mode !== 'vase' && !state.vaseRogue) {
-      var hasRoofBase = existing && (existing.type === 'flowerpot' || (existing.type === 'waterpot' && aquatic));
+      var hasRoofBase = existing && (existing.type === 'flowerpot' || existing.type === 'lilypad' || (existing.type === 'waterpot' && aquatic));
       if (!hasRoofBase) return { ok: false, reason: '需花奶盆' };
     }
     if (existing && existing.type === 'pumpkin' && key !== 'pumpkin') return { ok: true, reason: '' };
@@ -3592,13 +3593,19 @@ function tryPlant(col, row, key) {
       addFloat(cellX(col), cellY(row) - 30, '水里需要睡奶！', '#BFE8FF');
       return;
     }
-    if (!water && aquatic && !(existing && existing.type === 'waterpot')) {
+    // 猫尾草：自带浮床，不能种在睡奶上（直接种水里/奶盆）
+    if (key === 'cattail' && existing && existing.type === 'lilypad') {
+      sfx('deny');
+      addFloat(cellX(col), cellY(row) - 30, '猫尾草不能种在睡奶上！', '#BFE8FF');
+      return;
+    }
+    if (!water && aquatic && !(existing && (existing.type === 'waterpot' || existing.type === 'lilypad' || (existing.type === 'flowerpot' && key === 'lilypad')))) {
       sfx('deny');
       addFloat(cellX(col), cellY(row) - 30, '陆地上需要奶盆！', '#BFE8FF');
       return;
     }
     if (!water && roof && key !== 'flowerpot' && key !== 'waterpot' && !state.conveyorBattle && state.mode !== 'vase' && !state.vaseRogue) {
-      var hasRoofBase = existing && (existing.type === 'flowerpot' || (existing.type === 'waterpot' && aquatic));
+      var hasRoofBase = existing && (existing.type === 'flowerpot' || existing.type === 'lilypad' || (existing.type === 'waterpot' && aquatic));
       if (!hasRoofBase) {
         sfx('deny');
         addFloat(cellX(col), cellY(row) - 30, '屋顶需要先种花奶盆！', '#BFE8FF');
@@ -3729,7 +3736,7 @@ function damageZombie(z, dmg, slow) {
 }
 
 function bossDefeated(z) {
-  var bossName = (z.type === 'vaseboss') ? '罐中王' : ((z.cls && z.type === 'zomboss') ? '僵王博士' : '僵尸大王');
+  var bossName = (z.type === 'vaseboss') ? '罐中王' : '僵尸大王';
   state.shake = 14;
   spawnParticles(z.x, cellY(z.row) - 20, 45, '#FFD54A', 300, 320);
   spawnParticles(z.x, cellY(z.row) - 20, 25, '#FF6A4A', 240, 300);
@@ -4018,7 +4025,7 @@ function startWave(i) {
   if (state.spawnQueue.length) state.spawnQueue[0].t = 0;
   state.waveCountdown = w.delay;
   if (w.bossWave) showBanner('僵尸大王 登场！', 2.8, '#FF4A4A');
-  else if (state.classic && w.list && w.list.some(function (it) { return it.type === 'zomboss'; })) showBanner('僵王博士 登场！', 2.8, '#FF4A4A');
+  else if (state.classic && w.list && w.list.some(function (it) { return it.type === 'zomboss'; })) showBanner('僵尸大王 登场！', 2.8, '#FF4A4A');
   else if (w.big) showBanner('一大波僵尸正在靠近！', 2.6, '#FF6A4A');
   else showBanner('第 ' + (i + 1) + ' 波', 1.5, '#FFFFFF');
   sfx('wave');
@@ -4240,7 +4247,7 @@ function updateZombies(dt) {
       if (z.phase === 1 && z.hp <= z.maxHp * 0.55) {
         z.phase = 2;
         z.invulnT = 5.0;
-        var bTitle = z.type === 'vaseboss' ? '罐中王' : (z.type === 'zomboss' ? '僵王博士' : '僵尸大王');
+        var bTitle = z.type === 'vaseboss' ? '罐中王' : '僵尸大王';
         showBanner(bTitle + ' 狂暴了！5 秒无敌', 2.2, '#FF4A4A');
         addFloat(z.x, cellY(z.row) - 96, '狂暴 · 5 秒无敌', '#FF6A4A');
         state.shake = Math.max(state.shake, 10);
@@ -4481,6 +4488,32 @@ function updateProjectiles(dt) {
         continue;
       }
       remain.push(pr);
+      continue;
+    }
+
+    // 僵尸射手奶豆（zproj：向左飞，命中植物）
+    if (pr.zproj) {
+      pr.x += pr.vx * dt;
+      if (pr.x < GRID_X - 30) continue;
+      var zhit = false;
+      for (var zp2 = 0; zp2 < st.plants.length; zp2++) {
+        var ztp = st.plants[zp2];
+        if (ztp.dead || ztp.row !== pr.row) continue;
+        if (pr.x <= ztp.x + 20 && pr.x >= ztp.x - 28) {
+          if (ztp.pumpkinHp > 0) {
+            ztp.pumpkinHp -= pr.dmg;
+            if (ztp.pumpkinHp <= 0) { ztp.pumpkinHp = 0; spawnParticles(ztp.x, ztp.y, 10, '#F5A23C', 120, 220); sfx('hit'); }
+          } else {
+            ztp.hp -= pr.dmg;
+            ztp.hurt = 0.08;
+            if (ztp.hp <= 0) { ztp.dead = true; spawnParticles(ztp.x, ztp.y, 10, '#FFD54A'); sfx('die'); }
+          }
+          spawnParticles(pr.x, pr.y, 3, '#B8E986', 50, 140);
+          zhit = true;
+          break;
+        }
+      }
+      if (!zhit) remain.push(pr);
       continue;
     }
 
@@ -4814,7 +4847,7 @@ function drawBossBar() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
-    var bossLabel = boss.type === 'vaseboss' ? '罐中王' : ((boss.cls && boss.type === 'zomboss') ? '僵王博士' : '僵尸大王');
+    var bossLabel = boss.type === 'vaseboss' ? '罐中王' : '僵尸大王';
     ctx.fillText(bossLabel + '  ' + Math.ceil(k * 100) + '%' + (boss.phase === 2 ? '  狂暴' : ''), W / 2, y + h / 2 + 1);
   }
 }
@@ -5082,6 +5115,14 @@ function drawProjectiles() {
       ctx.scale(0.82, 0.82);
       drawBowlNutShape(0, 0, !!pr.explode);
       ctx.restore();
+    } else if (pr.kind === 'zpea') {
+      ctx.fillStyle = '#8FC93A';
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, 7, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#C8E88A';
+      ctx.beginPath(); ctx.arc(pr.x - 2, pr.y - 2, 2.5, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#5A8A1A';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, 7, 0, TAU); ctx.stroke();
     } else if (pr.kind === 'homing') {
       ctx.fillStyle = '#FFE9A0';
       ctx.beginPath();
@@ -6935,6 +6976,7 @@ function zombieCodexDesc(zd) {
   if (zd.summon) pts.push('会召唤伴舞僵尸');
   if (zd.sledTeam) pts.push('雪橇高速滑行，撞到植物后碎成僵尸小队（共 3 只）');
   if (zd.plantHead) pts.push('植物脑袋，会发射攻击');
+  if (zd.isBoss) pts.push('压轴 BOSS：血量超高，招式凶猛');
   if (zd.small) pts.push('体型小巧，速度很快');
   if (!pts.length) pts.push('最常见的僵尸，慢慢悠悠地走过来');
   return pts.join('；');
@@ -8242,7 +8284,7 @@ var PVZ_ZOMBIES = {
   gatling_z:     { name: '奶枪射手僵尸',   hp: 300,  speed: 17, dps: 55, plantHead: 'gatlingpea', w: 1.2, min: 5 },
   tallnut_z:     { name: '高奶果僵尸',     hp: 4000, speed: 11, dps: 55, plantHead: 'tallnut', w: 0.8, min: 6 },
   squash_z:      { name: '窝奶僵尸',       hp: 300,  speed: 18, dps: 55, plantHead: 'squash', w: 0.9, min: 5 },
-  zomboss:       { name: '僵王博士',       hp: 45000, speed: 5,  dps: 320, big: true, isBoss: true, w: 0, min: 99 },
+  zomboss:       { name: '僵尸大王',       hp: 45000, speed: 5,  dps: 320, big: true, isBoss: true, w: 0, min: 99 },
   vaseboss:      { name: '罐中王',         hp: 45000, speed: 5,  dps: 320, big: true, isBoss: true, vaseBoss: true, w: 0, min: 99 }
 };
 
@@ -8603,20 +8645,25 @@ function classicZombieSpecial(z, dt, st) {
     if (near || z.jackT > 8) { classicJackExplode(z, st); return true; }
     return false;
   }
+  // 植物头射手僵尸：发射真实的僵尸奶豆（向左飞、命中植物；奶枪四连发）
   if (z.plantHead === 'peashooter' || z.plantHead === 'gatlingpea') {
-    z.shootT = (z.shootT || 1.5) - dt;
+    z.shootT = (z.shootT || 1.2) - dt;
     if (z.shootT <= 0) {
-      z.shootT = 2.6;
-      var pt = null;
+      z.shootT = 2.4;
+      var hasPlantTarget = false;
       for (var zpp = 0; zpp < st.plants.length; zpp++) {
         var pp = st.plants[zpp];
-        if (pp.dead || pp.row !== z.row) continue;
-        if (pp.x < z.x && pp.x > z.x - 380) { if (!pt || pp.x > pt.x) pt = pp; }
+        if (!pp.dead && pp.row === z.row && pp.x < z.x + 40) { hasPlantTarget = true; break; }
       }
-      if (pt) {
-        pt.hp -= 20; pt.hurt = 0.08;
-        if (pt.hp <= 0) { pt.dead = true; spawnParticles(pt.x, pt.y, 10, '#FFD54A'); sfx('die'); }
-        spawnParticles(pt.x, pt.y, 4, '#B8E986', 60, 160);
+      if (hasPlantTarget) {
+        var zshots = (z.plantHead === 'gatlingpea') ? 4 : 1;
+        for (var zsi = 0; zsi < zshots; zsi++) {
+          st.projectiles.push({
+            kind: 'zpea', zproj: true,
+            x: z.x - 24 - zsi * 14, y: cellY(z.row) - 30,
+            row: z.row, vx: -300, dmg: 20
+          });
+        }
         sfx('pea');
       }
     }
