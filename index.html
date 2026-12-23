@@ -436,6 +436,7 @@ function relicFxTag(fx) {
 (function buildLegendRelics() {
   var L = {
     legendGinCup:         { name: '金酒之杯',   icon: '🍸', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，全植物攻速 +1%（最多 +60%）' },
+    legendGinCup:         { name: '金酒之杯',   icon: '🍸', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，全植物攻速 +1%（无上限）' },
     legendRichBullet:     { name: '富豪弹头',   icon: '💎', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，所有伤害 +1%（最多 +100%）' },
     legendGoldHourglass:  { name: '黄金日晷',   icon: '⏲️', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，卡片冷却时间 -1%（最多 -70%）' },
     legendLuckyCoin:      { name: '幸运金币',   icon: '🪙', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，奶豆暴击概率 +1%（最多 +50%）' },
@@ -1432,7 +1433,8 @@ function computeRelicStats() {
   var lScore = run.score || 0;
   var lKills = run.totalKills || 0;
   var lCards = run.cards ? run.cards.length : 0;
-  if (hasRelic('legendGinCup'))          rc.fireRateMul *= 1 - Math.min(0.6, Math.floor(lCoins / 10) * 0.01);
+  if (hasRelic('legendGinCup'))
+    rc.fireRateMul *= Math.max(0.05, 1 - Math.floor(lCoins / 10) * 0.01);
   if (hasRelic('legendRichBullet'))      rc.dmgMul *= 1 + Math.min(1.0, Math.floor(lCoins / 10) * 0.01);
   if (hasRelic('legendGoldHourglass'))   rc.cdMul *= 1 - Math.min(0.7, Math.floor(lCoins / 10) * 0.01);
   if (hasRelic('legendLuckyCoin'))       rc.critChance += Math.min(0.5, Math.floor(lCoins / 10) * 0.01);
@@ -2089,6 +2091,10 @@ function buildRogueVases(layer) {
   for (var r = 0; r < ROWS; r++) if (M.water.indexOf(r) < 0) landRows.push(r);
   var deck = (run && run.cards && run.cards.length) ? run.cards.slice() : CLASSIC_DEFAULT_DECK.slice();
   var allPool = plantPoolForMap(M);
+  // 无水路地图：罐中不出水生植物与奶盆（参考原版砸罐：白天/黑夜/屋顶）
+  if (!M.water || !M.water.length) {
+    allPool = allPool.filter(function (k) { return k !== 'waterpot' && !(PLANTS[k] && PLANTS[k].aquatic); });
+  }
   var landDeck = [];
   for (var di = 0; di < deck.length; di++) {
     if (allPool.indexOf(deck[di]) >= 0) landDeck.push(deck[di]);
@@ -3213,7 +3219,7 @@ function newGame(mode) {
     vaseRogue: false, bowlBattle: false, conveyorBattle: false,
     vaseBelt: false, vaseQueue: [],
     bowl: null, bowlSel: -1, conveyor: null,
-    graves: [],
+    graves: [], craters: [],
     classic: { mapKey: M.key, map: M, water: M.water.slice(), night: M.night, fog: M.fog, roof: M.roof }
   };
   // 夜晚关卡生成墓碑（墓碑吞奶者可清除）
@@ -3222,6 +3228,14 @@ function newGame(mode) {
     for (var gi = 0; gi < gpos.length; gi++) {
       if (M.water.indexOf(gpos[gi][1]) >= 0) continue;
       state.graves.push({ row: gpos[gi][1], col: gpos[gi][0], x: cellX(gpos[gi][0]), y: cellY(gpos[gi][1]) });
+    }
+  }
+  // 屋顶关：开局预置前三列花盆（参考原版屋顶关）
+  if (M.roof && (mode === 'adventure' || mode === 'boss' || mode === 'vase')) {
+    for (var rpc = 0; rpc < 3 && rpc < COLS; rpc++) {
+      for (var rpr = 0; rpr < ROWS; rpr++) {
+        if (M.water.indexOf(rpr) < 0) createPlant('flowerpot', rpc, rpr);
+      }
     }
   }
   for (var r = 0; r < ROWS; r++) {
@@ -3514,6 +3528,15 @@ function tryPlant(col, row, key) {
       return;
     }
   }
+  // 弹坑：毁灭菇炸出的坑，本场战斗内无法种植
+  for (var crt = 0; crt < state.craters.length; crt++) {
+    if (state.craters[crt].col === col && state.craters[crt].row === row) {
+      sfx('deny');
+      addFloat(cellX(col), cellY(row) - 30, '弹坑还没长好，不能种植！', '#BFE8FF');
+      return;
+    }
+  }
+  var baseKind = null;
   var cls = !!def.cls;
   if (cls) {
     var water = isWaterCell(col, row);
@@ -3534,6 +3557,15 @@ function tryPlant(col, row, key) {
       sfx('deny');
       addFloat(cellX(col), cellY(row) - 30, key === 'waterpot' ? '这里已经有一个奶盆了！' : '奶盆上只能种水生植物！', '#BFE8FF');
       return;
+    }
+    // 南瓜头：必须套在已有植物上（参考原版：空地/裸基座不可套）
+    if (key === 'pumpkin') {
+      var pIsBase = existing && (existing.type === 'lilypad' || existing.type === 'waterpot' || existing.type === 'flowerpot');
+      if (!existing || pIsBase) {
+        sfx('deny');
+        addFloat(cellX(col), cellY(row) - 30, '南瓜头要套在植物上！', '#BFE8FF');
+        return;
+      }
     }
     // 奶瓜头：可以套在已有植物上
     if (key === 'pumpkin' && existing && existing.type !== 'pumpkin' && !existing.pumpkinHp) {
@@ -3576,6 +3608,7 @@ function tryPlant(col, row, key) {
       return;
     }
     if (existing && (existing.type === 'lilypad' || existing.type === 'waterpot' || existing.type === 'flowerpot') && key !== existing.type) {
+      baseKind = existing.type;   // 记住基座：铲掉植物时还原（参考原版）
       existing.dead = true;
       existing = null;
     }
@@ -3593,6 +3626,7 @@ function tryPlant(col, row, key) {
   }
   var p = createPlant(plantKey, col, row);
   if (cls && isWaterCell(col, row)) p.onWater = true;
+  if (baseKind) p.base = baseKind;
   spendCard(card, def);
   state.selected = null;
   sfx('plant');
@@ -3607,6 +3641,11 @@ function shovelAt(col, row) {
       spawnParticles(p.x, p.y, 8, '#C9B07A', 80, 220);
       sfx('shovel');
       state.selected = null;
+      // 基座（睡奶/奶盆/花奶盆）保留在场上——参考原版：铲子只铲走植物
+      if (p.base && PLANTS[p.base]) {
+        createPlant(p.base, col, row);
+        addFloat(p.x, p.y - 34, PLANTS[p.base].name + ' 留下了', '#D8F4FF');
+      }
       return true;
     }
   }
@@ -3851,6 +3890,10 @@ function buildVases() {
   for (var r = 0; r < ROWS; r++) if (M.water.indexOf(r) < 0) landRows.push(r);
   var deck = (classicDeck && classicDeck.length) ? classicDeck.slice() : CLASSIC_DEFAULT_DECK.slice();
   var allPool = plantPoolForMap(M);
+  // 无水路地图：罐中不出水生植物与奶盆（参考原版砸罐：白天/黑夜/屋顶）
+  if (!M.water || !M.water.length) {
+    allPool = allPool.filter(function (k) { return k !== 'waterpot' && !(PLANTS[k] && PLANTS[k].aquatic); });
+  }
   var landDeck = [];
   for (var di = 0; di < deck.length; di++) {
     if (allPool.indexOf(deck[di]) >= 0) landDeck.push(deck[di]);
@@ -3879,8 +3922,8 @@ function buildVases() {
   // 前两列保底：每行 2 株卡组植物
   for (var i1 = 0; i1 < nRows; i1++) {
     var rr = landRows[i1];
-    vases.push({ row: rr, col: 2, x: cellX(2), y: cellY(rr), hp: 400, maxHp: 400, hurt: 0, content: { kind: 'plant', value: basePool[i1 % basePool.length] } });
-    vases.push({ row: rr, col: 3, x: cellX(3), y: cellY(rr), hp: 400, maxHp: 400, hurt: 0, content: { kind: 'plant', value: col3Pool[i1 % col3Pool.length] } });
+    vases.push({ row: rr, col: (M.roof ? 3 : 2), x: cellX(M.roof ? 3 : 2), y: cellY(rr), hp: 400, maxHp: 400, hurt: 0, content: { kind: 'plant', value: basePool[i1 % basePool.length] } });
+    vases.push({ row: rr, col: (M.roof ? 4 : 3), x: cellX(M.roof ? 4 : 3), y: cellY(rr), hp: 400, maxHp: 400, hurt: 0, content: { kind: 'plant', value: col3Pool[i1 % col3Pool.length] } });
   }
   // 其余列：与传送带同一套植物池/权重（含卡组外植物、奶盆）+ 僵尸随机混放
   var extraCells = (colsCount - 2) * nRows;
@@ -3889,8 +3932,9 @@ function buildVases() {
   for (var pj = 0; pj < extraCells - zCount; pj++) contents.push({ kind: 'plant', value: pickPoolPlant(allPool, deck, M) });
   for (var zi2 = 0; zi2 < zCount; zi2++) contents.push({ kind: 'zombie', value: zomPool[zi2 % zomPool.length] });
   shuffle(contents);
-  var k = 0;
-  for (var c = 4; c < 2 + colsCount; c++) {
+var k = 0;
+  var cStart = M.roof ? 5 : 4, cEnd = M.roof ? Math.min(3 + colsCount, COLS) : 2 + colsCount;
+  for (var c = cStart; c < cEnd; c++) {
     for (var j2 = 0; j2 < nRows; j2++) {
       var rr2 = landRows[j2];
       vases.push({ row: rr2, col: c, x: cellX(c), y: cellY(rr2), hp: 400, maxHp: 400, hurt: 0, content: contents[k % contents.length] });
@@ -7636,6 +7680,52 @@ function render() {
     }
   }
 
+  // 弹坑（毁灭菇：本场战斗内无法种植）
+  if (state.craters && state.craters.length) {
+    for (var cd = 0; cd < state.craters.length; cd++) {
+      var cr0 = state.craters[cd];
+      ctx.save();
+      ctx.translate(cr0.x, cr0.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.beginPath(); ctx.ellipse(0, 30, 34, 10, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#241E2A';
+      ctx.beginPath(); ctx.ellipse(0, 12, 30, 21, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#38304A';
+      ctx.beginPath(); ctx.ellipse(-4, 6, 20, 13, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  }
+  // 悬停提示：所指植物显示名字（缓解「看不出是什么植物」）
+  if (state.hover && state.status === 'playing') {
+    var hc2 = Math.floor((state.hover.x - GRID_X) / CELL_W);
+    var hr2 = Math.floor((state.hover.y - GRID_Y) / CELL_H);
+    if (hc2 >= 0 && hc2 < COLS && hr2 >= 0 && hr2 < ROWS) {
+      for (var hp2 = 0; hp2 < state.plants.length; hp2++) {
+        var hpl = state.plants[hp2];
+        if (hpl.col === hc2 && hpl.row === hr2 && !hpl.dead) {
+          var hdef = PVZ_PLANTS[hpl.type] || PLANTS[hpl.type];
+          if (hdef && hdef.name) {
+            ctx.font = 'bold 14px ' + FONT;
+            var hw2 = ctx.measureText(hdef.name).width + 18;
+            var hx2 = Math.max(6, Math.min(W - hw2 - 6, state.hover.x - hw2 / 2));
+            var hy2 = Math.max(6, state.hover.y - 48);
+            roundRect(ctx, hx2, hy2, hw2, 24, 6);
+            ctx.fillStyle = 'rgba(18,26,12,0.92)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,226,122,0.7)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = '#FFE9A8';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(hdef.name, hx2 + hw2 / 2, hy2 + 12);
+            ctx.textAlign = 'left';
+          }
+          break;
+        }
+      }
+    }
+  }
   // 脑子（我是僵尸）
   if (state.mode === 'izombie' && state.iz) {
     for (var br = 0; br < state.iz.brains.length; br++) {
@@ -8788,7 +8878,7 @@ function classicUpdatePlant(p, def, dt, st) {
       var bRad = (st.rc && st.rc.bombRadius) || 0;
       if (def.bombMode === 'cherry') explodeAt(p.x, p.y, 170 + bRad, Math.max(0, p.row - 1), Math.min(ROWS - 1, p.row + 1), 1800, '#FF5A3C');
       else if (def.bombMode === 'jalapeno') explodeAt(p.x, p.y, 3000, p.row, p.row, 1800, '#FF7A2A');
-      else if (def.bombMode === 'doom') explodeAt(p.x, p.y, 300 + bRad, Math.max(0, p.row - 2), Math.min(ROWS - 1, p.row + 2), 1800, '#7A4AD8');
+      else if (def.bombMode === 'doom') { explodeAt(p.x, p.y, 300 + bRad, Math.max(0, p.row - 2), Math.min(ROWS - 1, p.row + 2), 1800, '#7A4AD8'); if (st.craters) st.craters.push({ col: p.col, row: p.row, x: cellX(p.col), y: cellY(p.row) }); }
       else if (def.bombMode === 'freeze') {
         for (var fz2 = 0; fz2 < st.zombies.length; fz2++) {
           var zfr = st.zombies[fz2];
@@ -9062,9 +9152,746 @@ function nvMagnet(col1, col2, x, y, r) {
   ctx.beginPath(); ctx.arc(x, y, r, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke();
 }
 
+<<<<<<< HEAD
 function drawPvzPlantShape(key, t, p) { NLPlantArt.drawPvzPlantShape(key, t, p); }
 function drawClassicPlantEntity(p, t) { NLPlantArt.drawClassicPlantEntity(p, t); }
 function drawPvzZombie(z, t) { NLZombieArt.drawPvzZombie(z, t); }
+=======
+function drawPvzPlantShape(key, t, p) {
+  var P = p || {};
+  var bob = Math.sin((t || 0) * 2 + (P.x || 0) * 0.13) * 1.5;
+  var rec = (P.recoil && P.recoil > 0) ? Math.sin(Math.min(1, P.recoil / 0.25) * Math.PI) * 4 : 0;
+  ctx.save();
+  ctx.translate(0, bob);
+
+  switch (key) {
+    /* ---------- 射手 ---------- */
+    case 'peashooter':
+      ctx.save(); ctx.translate(-rec * 0.6, 0);
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      nvSnout('#8FD04A', '#4FA83A', 22 - rec, -4);
+      nvLeafHat('#5FBF3A', '#3E8F22');
+      break;
+    case 'snowpea':
+      ctx.save(); ctx.translate(-rec * 0.6, 0);
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      nvSnout('#9FDCFF', '#5FB6E8', 22 - rec, -4);
+      drawSnowflake(-20, -34, 6.5, (t || 0) * 0.8, '#FFFFFF');
+      drawSnowflake(18, -40, 5, -(t || 0) * 0.8, '#E8F9FF');
+      break;
+    case 'repeater':
+      ctx.save(); ctx.translate(-rec * 0.6, 0);
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      nvSnout('#8FD04A', '#4FA83A', 22 - rec, -12);
+      nvSnout('#8FD04A', '#4FA83A', 22 - rec, 1);
+      nvLeafHat('#4FB52E', '#2E7D1A');
+      break;
+    case 'gatlingpea':
+      ctx.save(); ctx.translate(-rec * 0.6, 0);
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      nvSnout('#8FD04A', '#4FA83A', 22 - rec, -14);
+      nvSnout('#8FD04A', '#4FA83A', 22 - rec, -3);
+      nvSnout('#8FD04A', '#4FA83A', 22 - rec, 8);
+      // 军绿色头盔
+      ctx.fillStyle = '#4E6B2A';
+      ctx.beginPath(); ctx.arc(0, -22, 22, Math.PI, TAU); ctx.fill();
+      ctx.fillRect(-24, -22, 48, 5);
+      break;
+    case 'threepeater':
+      ctx.save(); ctx.translate(-20, 6); ctx.scale(0.58, 0.58); drawDragonBase({ eyes: 'angry', s: 1 }); nvSnout('#8FD04A', '#4FA83A', 22, -4); ctx.restore();
+      ctx.save(); ctx.translate(20, 6); ctx.scale(0.58, 0.58); drawDragonBase({ eyes: 'angry', s: 1 }); nvSnout('#8FD04A', '#4FA83A', 22, -4); ctx.restore();
+      ctx.save(); ctx.translate(0, -6); ctx.scale(0.68, 0.68); drawDragonBase({ eyes: 'angry', s: 1 }); nvSnout('#8FD04A', '#4FA83A', 22, -4); nvLeafHat('#5FBF3A', '#3E8F22'); ctx.restore();
+      break;
+    case 'splitpea':
+      ctx.save(); ctx.translate(-rec * 0.5, 0);
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      nvSnout('#8FD04A', '#4FA83A', 22 - rec, -4);
+      nvSnout('#8FD04A', '#4FA83A', -22 + rec, -4);
+      break;
+    case 'cactus':
+      drawDragonBase({});
+      nvSpikes('#3E8A2E', -30, 12);
+      cCircle(0, -44, 6, '#FF7AB8'); cCircle(0, -44, 2.5, '#FFE066');
+      nvSnout('#7BD44A', '#3E8A2E', 22, -4);
+      break;
+    case 'starfruit': {
+      ctx.fillStyle = 'rgba(255,217,58,0.85)';
+      ctx.beginPath();
+      for (var si = 0; si < 10; si++) {
+        var sa = -Math.PI / 2 + si * Math.PI / 5 + Math.sin((t || 0) * 2) * 0.08;
+        var sr = si % 2 === 0 ? 38 : 19;
+        if (si === 0) ctx.moveTo(Math.cos(sa) * sr, Math.sin(sa) * sr - 6);
+        else ctx.lineTo(Math.cos(sa) * sr, Math.sin(sa) * sr - 6);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#E0A81A'; ctx.lineWidth = 2.5; ctx.stroke();
+      drawDragonBase({});
+      break;
+    }
+    case 'cattail':
+      drawDragonBase({});
+      cEllipse(0, -42, 7, 16, '#8A5A2A', 0.12);
+      cEllipse(-16, -30, 12, 5, '#5FB04A', 0.5);
+      nvSnout('#A8D88A', '#6EA84E', 22, -4);
+      break;
+
+    /* ---------- 蘑菇类（奶龙戴蘑菇帽） ---------- */
+    case 'puffshroom':
+      ctx.save(); ctx.scale(0.86, 0.86);
+      drawDragonBase({});
+      nvCap('#D9C7A8', '#F4E8C8', -30, 23, 12, [[-8, -3, 4], [7, -2, 4]]);
+      ctx.restore();
+      break;
+    case 'sunshroom':
+      ctx.save(); ctx.scale(P.grown ? 1.06 : 0.88, P.grown ? 1.06 : 0.88);
+      drawDragonBase({});
+      nvCap(P.grown ? '#FFC93C' : '#E8D48A', '#FFF3C4', -30, P.grown ? 27 : 21, P.grown ? 14 : 11, P.grown ? [[-10, -3, 5], [8, -3, 5], [0, 5, 4]] : [[-6, -2, 4]]);
+      ctx.restore();
+      break;
+    case 'scaredyshroom':
+      ctx.save();
+      if (P.hiding) ctx.scale(1, 0.72);
+      drawDragonBase({});
+      nvCap('#B07AD8', '#D8B8F8', -30, 24, 14, [[-8, -3, 4], [7, -2, 4]]);
+      if (P.hiding) { ctx.fillStyle = '#9FE0FF'; cEllipse(26, -26, 4, 6, '#9FE0FF'); }
+      ctx.restore();
+      break;
+    case 'fumeshroom':
+      ctx.save(); ctx.translate(-rec * 0.4, 0);
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      nvCap('#9B59B6', '#6A3A8A', -30, 25, 12, [[-9, -2, 3], [0, -1, 3], [9, -2, 3]]);
+      nvSnout('#B07AD8', '#8E44AD', 22 - rec, -4);
+      break;
+    case 'gloomshroom':
+      drawDragonBase({});
+      nvCap('#7D4AA8', null, -32, 30, 17, null);
+      for (var gi = 0; gi < 6; gi++) {
+        var ga = gi / 6 * TAU;
+        cCircle(Math.cos(ga) * 16, -32 + Math.sin(ga) * 10, 4, '#3A2058');
+      }
+      cCircle(0, -36, 4.5, '#3A2058');
+      break;
+    case 'doomshroom':
+      drawDragonBase({});
+      nvCap('#3A2A4A', null, -30, 25, 13, null);
+      ctx.fillStyle = '#FF4A4A';
+      ctx.beginPath(); ctx.arc(-9, -13, 3.2, 0, TAU); ctx.arc(9, -13, 3.2, 0, TAU); ctx.fill();
+      break;
+    case 'iceshroom':
+      drawDragonBase({});
+      nvCap('#7FC8F0', '#E8F8FF', -30, 24, 12, [[-8, -3, 4], [6, -3, 4]]);
+      drawSnowflake(0, -48, 6.5, (t || 0) * 0.5, '#FFFFFF');
+      break;
+    case 'hypnoshroom':
+      drawDragonBase({});
+      nvCap('#FF7AC8', '#FFD0EC', -30, 24, 13, [[-8, -3, 4], [7, -3, 4], [0, 5, 4]]);
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(-9, -13, 4, 0, 1.7 * Math.PI); ctx.stroke();
+      ctx.beginPath(); ctx.arc(9, -13, 4, 0, 1.7 * Math.PI); ctx.stroke();
+      break;
+    case 'magnetshroom':
+      drawDragonBase({});
+      nvCap('#B8C0CC', '#DCE4EC', -30, 23, 11, [[-7, -2, 3], [7, -2, 3]]);
+      nvMagnet('#E5493C', '#4A7AE0', 22, 6, 10);
+      break;
+    case 'seashroom':
+      ctx.save(); ctx.scale(0.86, 0.86);
+      drawDragonBase({});
+      nvCap('#4FB8C8', '#D8F8FF', -30, 21, 11, [[-6, -2, 4], [6, -2, 4]]);
+      ctx.restore();
+      break;
+    case 'coffeebean':
+      ctx.save(); ctx.scale(0.86, 0.86);
+      drawDragonBase({});
+      nvCap('#6B4226', '#A8744A', -30, 18, 10, [[-5, -2, 3], [5, -2, 3]]);
+      ctx.restore();
+      break;
+
+    /* ---------- 阳光生产者 ---------- */
+    case 'sunflower':
+      nvHalo('#FFC24A', 12, 26, -12);
+      drawDragonBase({});
+      break;
+    case 'twinsunflower':
+      ctx.save(); ctx.translate(-17, 6); ctx.scale(0.68, 0.68);
+      nvHalo('#FFC24A', 10, 24, -12); drawDragonBase({ s: 1 });
+      ctx.restore();
+      ctx.save(); ctx.translate(17, 6); ctx.scale(0.68, 0.68);
+      nvHalo('#FFC24A', 10, 24, -12); drawDragonBase({ s: 1 });
+      ctx.restore();
+      break;
+    case 'marigold':
+      nvHalo('#FFF6DC', 12, 26, -12);
+      drawDragonBase({});
+      break;
+    case 'goldmagnet':
+      nvHalo('#FFD23C', 10, 25, -12);
+      drawDragonBase({});
+      nvMagnet('#FFD23C', '#FFE98A', 0, 4, 12);
+      break;
+
+    /* ---------- 防御 / 阻挡 ---------- */
+    case 'wallnut':
+      cEllipse(0, 2, 32, 35, '#B87A3A');
+      cEllipse(0, 2, 27, 30, '#D9A05E');
+      ctx.save(); ctx.scale(1.04, 1.02);
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      if (P.hp !== undefined && P.hp < P.maxHp * 0.66) {
+        ctx.strokeStyle = 'rgba(110,70,20,0.85)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(-3, 4); ctx.lineTo(-11, 12); ctx.stroke();
+      }
+      if (P.hp !== undefined && P.hp < P.maxHp * 0.33) {
+        ctx.beginPath(); ctx.moveTo(12, -20); ctx.lineTo(5, -10); ctx.lineTo(13, -2); ctx.stroke();
+      }
+      break;
+    case 'tallnut':
+      ctx.save(); ctx.translate(0, -2);
+      cEllipse(0, 2, 29, 43, '#A06B30');
+      cEllipse(0, 2, 24, 38, '#C98E4C');
+      ctx.restore();
+      ctx.save(); ctx.scale(1.0, 1.12); ctx.translate(0, -5);
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      if (P.hp !== undefined && P.hp < P.maxHp * 0.5) {
+        ctx.strokeStyle = 'rgba(110,70,20,0.85)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-3, 8); ctx.lineTo(-11, 16); ctx.stroke();
+      }
+      break;
+    case 'pumpkin':
+      cEllipse(0, 8, 32, 28, '#E07A1E');
+      cEllipse(0, 8, 26, 24, '#F5A23C');
+      drawDragonBase({});
+      // 南瓜壳的瓜蒂与小脸
+      ctx.fillStyle = '#5A3A10'; roundRect(ctx, -6, -42, 12, 9, 4); ctx.fill();
+      ctx.fillStyle = '#5A2A10';
+      ctx.beginPath(); ctx.moveTo(-22, 14); ctx.lineTo(-14, 22); ctx.lineTo(-22, 30); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(22, 14); ctx.lineTo(14, 22); ctx.lineTo(22, 30); ctx.closePath(); ctx.fill();
+      break;
+    case 'garlic':
+      drawDragonBase({});
+      ctx.fillStyle = '#D9D2BC';
+      ctx.beginPath(); ctx.moveTo(0, -46); ctx.lineTo(-5, -31); ctx.lineTo(5, -31); ctx.closePath(); ctx.fill();
+      break;
+    case 'spikeweed':
+      ctx.save(); ctx.translate(0, 10); ctx.scale(0.88, 0.88);
+      drawDragonBase({});
+      ctx.restore();
+      nvSpikes('#C8D8B0', 24, 12);
+      break;
+    case 'spikerock':
+      ctx.save(); ctx.translate(0, 10); ctx.scale(0.9, 0.9);
+      drawDragonBase({});
+      ctx.restore();
+      nvSpikes('#C8D0D8', 24, 16);
+      break;
+    case 'umbrellaleaf':
+      drawDragonBase({});
+      // 叶子伞
+      ctx.strokeStyle = '#3E8A2E'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(0, -50); ctx.stroke();
+      ctx.fillStyle = '#4FB53A';
+      ctx.beginPath(); ctx.ellipse(0, -42, 36, 15, 0, Math.PI, TAU); ctx.fill();
+      ctx.strokeStyle = '#2E7D1E'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(-22, -46); ctx.moveTo(0, -42); ctx.lineTo(0, -56); ctx.moveTo(0, -42); ctx.lineTo(22, -46); ctx.stroke();
+      break;
+    case 'lilypad':
+      cEllipse(0, 26, 34, 12, '#3E9A4A');
+      cEllipse(0, 25, 26, 8, '#55B85A');
+      ctx.save(); ctx.translate(0, -4); ctx.scale(0.88, 0.88);
+      drawDragonBase({});
+      ctx.restore();
+      break;
+    case 'flowerpot':
+      ctx.fillStyle = '#B5651D';
+      ctx.beginPath(); ctx.moveTo(-24, 8); ctx.lineTo(24, 8); ctx.lineTo(18, 32); ctx.lineTo(-18, 32); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#D9843A'; roundRect(ctx, -27, 2, 54, 10, 3); ctx.fill();
+      ctx.save(); ctx.translate(0, -8); ctx.scale(0.84, 0.84);
+      drawDragonBase({});
+      ctx.restore();
+      break;
+    case 'waterpot':
+      // 蓝色奶盆
+      ctx.fillStyle = '#3A78B8';
+      ctx.beginPath(); ctx.moveTo(-27, 4); ctx.lineTo(27, 4); ctx.lineTo(20, 32); ctx.lineTo(-20, 32); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#22507E'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-27, 4); ctx.lineTo(-20, 32); ctx.lineTo(20, 32); ctx.lineTo(27, 4); ctx.stroke();
+      ctx.fillStyle = '#6FB8F0';
+      ctx.beginPath(); ctx.ellipse(0, 4, 27, 8.5, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#BFE8FF';
+      ctx.beginPath(); ctx.ellipse(0, 4, 19, 5.5, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#22507E'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(0, 4, 27, 8.5, 0, 0, TAU); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.beginPath(); ctx.ellipse(-9, 2, 5, 2, -0.3, 0, TAU); ctx.fill();
+      ctx.save(); ctx.translate(0, -10); ctx.scale(0.82, 0.82);
+      drawDragonBase({});
+      ctx.restore();
+      break;
+    /* ---------- 一次性 / 爆破 ---------- */
+    case 'cherrybomb':
+      ctx.save(); ctx.translate(-13, 8); ctx.scale(0.62, 0.62);
+      drawDragonBase({ eyes: 'angry', s: 1 });
+      ctx.restore();
+      ctx.save(); ctx.translate(14, 2); ctx.scale(0.62, 0.62);
+      drawDragonBase({ eyes: 'angry', s: 1 });
+      ctx.restore();
+      ctx.strokeStyle = '#3E8A2E'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-8, -24); ctx.quadraticCurveTo(0, -44, 8, -36); ctx.moveTo(8, -28); ctx.quadraticCurveTo(4, -42, -2, -42); ctx.stroke();
+      break;
+    case 'jalapeno':
+      drawDragonBase({});
+      ctx.fillStyle = '#3E9A2E'; roundRect(ctx, -4, -48, 8, 11, 4); ctx.fill();
+      ctx.fillStyle = 'rgba(255,200,60,0.85)';
+      cEllipse(-26, -16, 5, 9, 'rgba(255,180,60,0.8)', -0.3);
+      cEllipse(26, -18, 5, 9, 'rgba(255,140,50,0.8)', 0.3);
+      break;
+    case 'torchwood':
+      drawDragonBase({ eyes: 'angry' });
+      var fh = 14 + Math.sin((t || 0) * 9) * 4;
+      ctx.fillStyle = '#FF7A2A';
+      ctx.beginPath(); ctx.moveTo(-12, -34); ctx.quadraticCurveTo(-14, -34 - fh, 0, -40 - fh); ctx.quadraticCurveTo(14, -34 - fh, 12, -34); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#FFD43A';
+      ctx.beginPath(); ctx.moveTo(-6, -34); ctx.quadraticCurveTo(-6, -34 - fh * 0.6, 0, -38 - fh * 0.7); ctx.quadraticCurveTo(6, -34 - fh * 0.6, 6, -34); ctx.closePath(); ctx.fill();
+      break;
+    case 'squash':
+      ctx.save(); ctx.scale(1.12, 0.94); ctx.translate(0, 6);
+      nvLeafHat('#5FBF3A', '#3E8A2E');
+      drawDragonBase({ eyes: 'angry' });
+      ctx.restore();
+      break;
+    case 'potatomine':
+      if (P.armed) {
+        cEllipse(0, 22, 30, 12, '#8B5A2B');
+        ctx.save(); ctx.translate(0, 4); ctx.scale(0.86, 0.86);
+        drawDragonBase({});
+        ctx.restore();
+        cCircle(0, -34, 5, '#FF4A4A');
+      } else {
+        cEllipse(0, 24, 22, 8, '#A0703A');
+        ctx.fillStyle = '#C98A4A'; ctx.beginPath(); ctx.moveTo(-11, 24); ctx.lineTo(0, 8); ctx.lineTo(11, 24); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#FFF3B0'; ctx.font = 'bold 13px ' + FONT; ctx.textAlign = 'center'; ctx.fillText('…', 0, 2);
+      }
+      break;
+    case 'gravebuster':
+      drawDragonBase({});
+      ctx.fillStyle = '#FFD23C'; roundRect(ctx, -20, -44, 40, 12, 6); ctx.fill();
+      ctx.fillStyle = '#3A4A2A'; roundRect(ctx, -10, -2, 20, 10, 4); ctx.fill();
+      ctx.fillStyle = '#F4F4E0';
+      for (var gbi = 0; gbi < 4; gbi++) ctx.fillRect(-8 + gbi * 5, -2, 3, 4);
+      break;
+    case 'tanglekelp':
+      drawDragonBase({});
+      ctx.strokeStyle = '#2E8A4A'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-26, 20); ctx.quadraticCurveTo(-34, 0, -22, -12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(26, 20); ctx.quadraticCurveTo(34, 0, 22, -12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-10, 26); ctx.quadraticCurveTo(0, 36, 12, 24); ctx.stroke();
+      break;
+    /* ---------- 投手 ---------- */
+    case 'cabbagepult':
+      drawDragonBase({ eyes: 'angry' });
+      ctx.strokeStyle = '#6B4A2A'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(-16, -26); ctx.stroke();
+      cCircle(-18, -34, 12, '#8FD04A');
+      ctx.strokeStyle = '#4FA83A'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(-18, -34, 7, 0.3, 2.2); ctx.stroke();
+      break;
+    case 'kernelpult':
+      drawDragonBase({ eyes: 'angry' });
+      ctx.strokeStyle = '#6B4A2A'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(-16, -26); ctx.stroke();
+      cEllipse(-18, -34, 8, 13, '#FFD84A', 0.3);
+      cCircle(-20, -38, 2, '#E8B020'); cCircle(-15, -32, 2, '#E8B020');
+      break;
+    case 'melonpult':
+      drawDragonBase({ eyes: 'angry' });
+      ctx.strokeStyle = '#6B4A2A'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(-18, -26); ctx.stroke();
+      cCircle(-20, -35, 14, '#5FBF3A');
+      ctx.strokeStyle = '#2E7D1E'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-34, -35); ctx.quadraticCurveTo(-20, -46, -6, -35); ctx.stroke();
+      break;
+    case 'wintermelon':
+      drawDragonBase({ eyes: 'angry' });
+      ctx.strokeStyle = '#6B4A2A'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(-18, -26); ctx.stroke();
+      cCircle(-20, -35, 14, '#7FD0F0');
+      ctx.strokeStyle = '#3E8FB0'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-34, -35); ctx.quadraticCurveTo(-20, -46, -6, -35); ctx.stroke();
+      drawSnowflake(-20, -52, 5, (t || 0) * 0.6, '#FFFFFF');
+      break;
+    case 'cobcannon':
+      drawDragonBase({ eyes: 'angry' });
+      ctx.save(); ctx.rotate(-0.3);
+      ctx.fillStyle = '#FFD43A'; roundRect(ctx, -42, -22, 26, 40, 10); ctx.fill();
+      ctx.fillStyle = '#E8B020'; ctx.fillRect(-42, -14, 26, 3); ctx.fillRect(-42, -4, 26, 3); ctx.fillRect(-42, 6, 26, 3);
+      ctx.restore();
+      cCircle(-22, 24, 8, '#3A2A1A');
+      break;
+
+    /* ---------- 控场 / 功能 ---------- */
+    case 'chomper':
+      drawDragonBase({ mouth: 'open', eyes: 'angry' });
+      ctx.fillStyle = '#FFFFFF';
+      for (var chi = 0; chi < 4; chi++) { ctx.beginPath(); ctx.moveTo(-9 + chi * 6, 2); ctx.lineTo(-6 + chi * 6, 8); ctx.lineTo(-3 + chi * 6, 2); ctx.fill(); }
+      break;
+    case 'plantern':
+      drawDragonBase({});
+      ctx.fillStyle = 'rgba(255,235,150,0.35)'; ctx.beginPath(); ctx.arc(24, -2, 26, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#FFD84A'; roundRect(ctx, 14, -16, 22, 24, 6); ctx.fill();
+      ctx.strokeStyle = '#8A5A2A'; ctx.lineWidth = 3; roundRect(ctx, 14, -16, 22, 24, 6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(14, -4); ctx.lineTo(36, -4); ctx.moveTo(25, -16); ctx.lineTo(25, 8); ctx.stroke();
+      break;
+    case 'blover':
+      drawDragonBase({});
+      for (var bi = 0; bi < 4; bi++) {
+        var ba = -Math.PI / 2 + (bi - 1.5) * 0.8;
+        ctx.save(); ctx.translate(0, -30); ctx.rotate(ba);
+        cEllipse(0, -16, 8, 17, bi % 2 ? '#5FBF3A' : '#4FB52E');
+        ctx.restore();
+      }
+      break;
+    case 'imitater':
+      ctx.globalAlpha = 0.55;
+      drawDragonBase({});
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#6A6A6A'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, -6, 30, 0, TAU); ctx.stroke();
+      break;
+    default:
+      drawDragonBase({});
+  }
+  ctx.restore();
+}
+
+/* ---- 关卡内植物实体绘制（含睡奶/南瓜壳/血条等） ---- */
+function drawClassicPlantEntity(p, t) {
+  var def = PLANTS[p.type];
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 30, 28, 8, 0, 0, TAU); ctx.fill();
+
+  if (p.onWater) {
+    cEllipse(p.x, p.y + 26, 36, 11, '#3E9A4A');
+    cEllipse(p.x, p.y + 25, 27, 7, '#55B85A');
+  }
+  if (p.base === 'flowerpot') { cEllipse(p.x, p.y + 27, 34, 10, '#B06A3A'); cEllipse(p.x, p.y + 26, 25, 7, '#C9884E'); }
+  if (p.base === 'waterpot') { cEllipse(p.x, p.y + 27, 34, 10, '#3A7AB0'); cEllipse(p.x, p.y + 26, 25, 7, '#5A9AD0'); }
+  ctx.save();
+  ctx.translate(p.x, p.y + 2);
+  if (p.hurt > 0) ctx.translate(rand(-2, 2), rand(-2, 2));
+  if (p.recoil > 0) ctx.translate(-Math.sin(Math.min(1, p.recoil / 0.25) * Math.PI) * 4, 0);
+  drawPvzPlantShape(p.type, t, p);
+  ctx.restore();
+
+  if (p.pumpkinHp > 0) {
+    var pr = p.pumpkinHp / 4000;
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.35 * pr;
+    ctx.fillStyle = pr > 0.5 ? '#F08A24' : '#D06A1E';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 6, 40, 36, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#FFB35A'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 6, 40, 36, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  if (p.sleep && !p.awake) {
+    ctx.save();
+    ctx.font = 'bold 16px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(200,225,255,0.95)';
+    var zoff = Math.sin(t * 2 + p.x) * 3;
+    ctx.fillText('Z', p.x + 18, p.y - 30 + zoff);
+    ctx.fillText('z', p.x + 28, p.y - 42 - zoff);
+    ctx.restore();
+  }
+  if (def.kind === 'chomper' && p.chew > 0) {
+    ctx.save(); ctx.font = 'bold 12px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#FFE066';
+    ctx.fillText('咀嚼 ' + Math.ceil(p.chew) + 's', p.x, p.y - 44); ctx.restore();
+  }
+  if (def.kind === 'mine' && !p.armed) {
+    ctx.save(); ctx.font = '11px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,240,180,0.85)';
+    ctx.fillText(Math.ceil(p.charge) + 's', p.x, p.y + 4); ctx.restore();
+  }
+
+  // 血条
+  var showBar = p.type !== 'cherrybomb' && p.type !== 'jalapeno' && p.type !== 'iceshroom' && p.type !== 'doomshroom' && p.type !== 'coffee' && p.type !== 'blover';
+  if (showBar && (p.hp < p.maxHp || p.pumpkinHp > 0)) {
+    var w = 46, x = p.x - w / 2, y = p.y - 54;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    roundRect(ctx, x - 1, y - 1, w + 2, 7, 3); ctx.fill();
+    var ratio = clamp(p.hp / p.maxHp, 0, 1);
+    ctx.fillStyle = ratio > 0.5 ? '#7BD44A' : (ratio > 0.25 ? '#FFC93C' : '#FF5A4A');
+    roundRect(ctx, x, y, w * ratio, 5, 2.5); ctx.fill();
+  }
+}
+
+/* ============================================================
+ *  经典模式：僵尸绘制 & 地图绘制
+ *  ========================================================== */
+function drawPvzZombie(z, t) {
+  var def = PVZ_ZOMBIES[z.type] || {};
+  var baseY = cellY(z.row) + 34 + (z.yOff || 0);
+  ctx.save();
+  ctx.translate(z.x, baseY);
+
+  if (z.small) ctx.scale(0.64, 0.64);
+  else if (z.big) ctx.scale(1.5, 1.5);
+  if (z.charmed) ctx.scale(-1, 1);
+
+  if (z.type === 'zomboss') {
+    // 僵王博士的机甲
+    if (z.dying) { ctx.rotate(clamp(z.dyingT, 0, 0.7) * 1.6); ctx.globalAlpha = Math.max(0, 1 - z.dyingT / 0.7); }
+    ctx.fillStyle = '#6A7A8A'; roundRect(ctx, -34, -84, 68, 62, 12); ctx.fill();
+    ctx.fillStyle = '#8A9AAA'; roundRect(ctx, -26, -78, 52, 20, 6); ctx.fill();
+    ctx.fillStyle = '#4A5A6A'; roundRect(ctx, -42, -58, 18, 40, 6); ctx.fill(); roundRect(ctx, 24, -58, 18, 40, 6); ctx.fill();
+    cCircle(-26, -18, 14, '#3A4A5A'); cCircle(26, -18, 14, '#3A4A5A');
+    // 驾驶舱
+    ctx.fillStyle = 'rgba(140,220,255,0.55)'; roundRect(ctx, -20, -104, 40, 26, 8); ctx.fill();
+    cEllipse(0, -96, 15, 15, '#A8C48A');
+    ctx.fillStyle = '#D84A3A'; ctx.beginPath(); ctx.arc(-6, -98, 3.5, 0, TAU); ctx.arc(6, -98, 3.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#3A2A4A'; ctx.beginPath(); ctx.arc(0, -112, 7, Math.PI, TAU); ctx.fill();
+    ctx.strokeStyle = '#C8D0D8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -118); ctx.lineTo(6, -132); ctx.stroke();
+    cCircle(6, -134, 4, '#FF4A4A');
+    ctx.restore();
+    return;
+  }
+
+  // 阴影
+  if (!z.flying && !z.digging) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(0, 2, 24, 7, 0, 0, TAU); ctx.fill();
+  }
+
+  if (z.dying) {
+    ctx.rotate(clamp(z.dyingT, 0, 0.7) * 2.0);
+    ctx.globalAlpha = Math.max(0, 1 - z.dyingT / 0.7);
+  }
+
+  // 飞行：气球在头顶
+  if (z.flying) {
+    ctx.save();
+    ctx.translate(0, -92 + Math.sin(t * 3 + z.seed) * 4);
+    cEllipse(0, 0, 20, 24, '#E5493C');
+    cEllipse(-5, -6, 6, 8, '#FF8A7A', 0.2);
+    ctx.strokeStyle = '#D8D8D8'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(0, 60); ctx.stroke();
+    ctx.restore();
+    ctx.translate(0, -26);
+  }
+
+  // 挖掘中只露出土堆
+  if (z.digging) {
+    cEllipse(0, -6, 26, 14, '#8A6A42');
+    cEllipse(-8, -12, 10, 7, '#A8845A');
+    ctx.fillStyle = '#FFE066';
+    ctx.beginPath(); ctx.arc(-6, -20, 4, 0, TAU); ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  // 冰车 / 雪橇
+  if (z.vehicle) {
+    ctx.fillStyle = z.type === 'zomboni' ? '#6FA8D8' : '#C8D8E8';
+    roundRect(ctx, -42, -50, 84, 46, 10); ctx.fill();
+    ctx.fillStyle = '#4A7AA8';
+    roundRect(ctx, -36, -44, 72, 16, 6); ctx.fill();
+    cCircle(-26, -2, 12, '#3A3A3A'); cCircle(26, -2, 12, '#3A3A3A');
+    cCircle(-26, -2, 5, '#8A8A8A'); cCircle(26, -2, 5, '#8A8A8A');
+    ctx.translate(0, -46);
+  }
+
+  // 投石车
+  if (z.catapult) {
+    ctx.fillStyle = '#8B5A2B';
+    roundRect(ctx, -38, -30, 76, 28, 8); ctx.fill();
+    cCircle(-24, -2, 10, '#3A2A1A'); cCircle(24, -2, 10, '#3A2A1A');
+    ctx.strokeStyle = '#6B4220'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(-16, -66); ctx.stroke();
+    cCircle(-18, -70, 11, '#E58B3A');
+    ctx.translate(0, -28);
+  }
+
+  var walk = z.eating ? Math.sin(t * 15 + z.seed) * 0.04 : Math.sin(t * 4 + z.seed) * 0.07;
+  ctx.rotate(walk * 0.3);
+
+  // 腿
+  ctx.fillStyle = z.type === 'football' ? '#E8E0D0' : '#443C57';
+  ctx.fillRect(-13, -26, 9, 26);
+  ctx.fillRect(4, -26, 9, 26);
+
+  // 身体
+  var coat = '#6B5B8A';
+  if (z.type === 'football') coat = '#D84A3A';
+  else if (z.type === 'dancing') coat = '#8E44AD';
+  else if (z.type === 'digger') coat = '#C87A2A';
+  else if (z.type === 'gargantuar' || z.type === 'gargantuar_red') coat = z.red ? '#7A2A2A' : '#5A5A6A';
+  else if (z.type === 'yeti') coat = '#E8E8F0';
+  else if (z.plantHead) coat = '#5A6B4A';
+  ctx.fillStyle = coat;
+  roundRect(ctx, -17, -63, 34, 40, 9); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.fillRect(-17, -34, 34, 6);
+
+  // 前伸手臂
+  ctx.save();
+  ctx.translate(-10, -54);
+  ctx.rotate(-0.15 + Math.sin(t * 4 + z.seed) * 0.05);
+  ctx.fillStyle = '#8FAE72';
+  roundRect(ctx, -34, -6, 36, 11, 5.5); ctx.fill();
+  cCircle(-34, 0, 6.5, '#8FAE72');
+  ctx.restore();
+
+  // 头
+  cEllipse(-3, -74, 17, 18, z.type === 'yeti' ? '#DCE8E0' : '#A8C48A');
+  // 头发
+  ctx.strokeStyle = '#2E2E2E'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for (var i = 0; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(-14 + i * 6, -88); ctx.lineTo(-16 + i * 6, -95 - (i % 2) * 2); ctx.stroke();
+  }
+  // 眼睛
+  cCircle(-11, -77, 5.5, '#FFFFFF'); cCircle(2, -77, 4.5, '#FFFFFF');
+  ctx.fillStyle = z.charmed ? '#FF7AC8' : (z.red ? '#FF2A2A' : '#2A2A2A');
+  ctx.beginPath(); ctx.arc(-12, -76, 2.4, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(1, -76, 2.2, 0, TAU); ctx.fill();
+  // 嘴
+  var mouthOpen = 4.5 + (z.eating ? Math.abs(Math.sin(t * 12)) * 2.5 : 0);
+  cEllipse(-7, -62, 8, mouthOpen, '#5E2A2A');
+
+  // ---- 配件 ----
+  if (z.armor > 0) {
+    if (z.armorType === 'cone') {
+      ctx.fillStyle = '#F58A2E';
+      ctx.beginPath(); ctx.moveTo(-2, -122); ctx.lineTo(-22, -86); ctx.lineTo(16, -86); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#FFB866';
+      ctx.beginPath(); ctx.moveTo(-2, -122); ctx.lineTo(-10, -100); ctx.lineTo(4, -100); ctx.closePath(); ctx.fill();
+    } else if (z.armorType === 'bucket') {
+      ctx.fillStyle = '#9AA3AB'; roundRect(ctx, -24, -114, 40, 26, 5); ctx.fill();
+      ctx.fillStyle = '#C2CAD0'; ctx.fillRect(-20, -112, 6, 22);
+    } else if (z.armorType === 'door') {
+      ctx.fillStyle = '#8A939B'; roundRect(ctx, -44, -86, 30, 66, 4); ctx.fill();
+      ctx.strokeStyle = '#5E666E'; ctx.lineWidth = 2; roundRect(ctx, -44, -86, 30, 66, 4); ctx.stroke();
+      cCircle(-29, -40, 3, '#FFE066');
+    } else if (z.armorType === 'helmet') {
+      ctx.fillStyle = '#D84A3A';
+      ctx.beginPath(); ctx.arc(-3, -78, 22, Math.PI, TAU); ctx.fill();
+      ctx.fillStyle = '#F4F0E0'; roundRect(ctx, -26, -80, 46, 6, 3); ctx.fill();
+      ctx.strokeStyle = '#F4F0E0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-3, -100); ctx.lineTo(-3, -78); ctx.stroke();
+    } else if (z.armorType === 'newspaper') {
+      ctx.fillStyle = '#F4F0DC'; roundRect(ctx, -36, -74, 38, 34, 3); ctx.fill();
+      ctx.strokeStyle = '#B0A890'; ctx.lineWidth = 2;
+      for (var nl = 0; nl < 4; nl++) { ctx.beginPath(); ctx.moveTo(-32, -66 + nl * 7); ctx.lineTo(-4, -66 + nl * 7); ctx.stroke(); }
+    } else if (z.armorType === 'ladder') {
+      ctx.strokeStyle = '#C89A4A'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(10, -96); ctx.lineTo(36, -30); ctx.moveTo(34, -100); ctx.lineTo(58, -34); ctx.stroke();
+      ctx.lineWidth = 3;
+      for (var li = 0; li < 5; li++) { ctx.beginPath(); ctx.moveTo(12 + li * 5, -88 + li * 14); ctx.lineTo(36 + li * 5, -92 + li * 14); ctx.stroke(); }
+    }
+  }
+
+  if (z.type === 'polevault' || z.type === 'pogo') {
+    z.vaultT = z.vaultT || 0;
+    var lift = z.vaultT > 0 ? Math.sin(clamp(z.vaultT / 0.45, 0, 1) * Math.PI) * 50 : 0;
+    ctx.translate(0, -lift);
+    ctx.strokeStyle = '#C89A4A'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(-30, -10); ctx.lineTo(-42, -110); ctx.stroke();
+    if (z.type === 'pogo') { cCircle(-30, -10, 6, '#4A6B8A'); }
+  }
+  if (z.type === 'dolphinrider') {
+    cEllipse(8, 6, 32, 12, '#5A9AC8');
+    ctx.fillStyle = '#5A9AC8';
+    ctx.beginPath(); ctx.moveTo(-24, 2); ctx.lineTo(-38, -8); ctx.lineTo(-30, 10); ctx.closePath(); ctx.fill();
+  }
+  if (z.type === 'ladder' && (!z.armor || z.armor <= 0)) {
+    ctx.strokeStyle = '#C89A4A'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(10, -96); ctx.lineTo(36, -30); ctx.stroke();
+  }
+  if (z.submerge) {
+    cEllipse(8, -6, 30, 9, 'rgba(120,200,240,0.6)');
+  }
+  if (z.type === 'snorkel') {
+    ctx.strokeStyle = '#FFD23C'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-14, -70); ctx.lineTo(-24, -96); ctx.stroke();
+    ctx.strokeStyle = '#4FB8E0'; ctx.lineWidth = 3; roundRect(ctx, -16, -82, 20, 12, 4); ctx.stroke();
+  }
+  if (z.type === 'duckytube') {
+    ctx.strokeStyle = '#FFD23C'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.ellipse(-3, -26, 24, 10, 0, 0, TAU); ctx.stroke();
+  }
+  if (z.type === 'dancing') {
+    cCircle(-26, -30, 8, '#3A2A4A');
+    cCircle(20, -30, 8, '#3A2A4A');
+  }
+  if (z.type === 'digger') {
+    ctx.fillStyle = '#FFD23C'; roundRect(ctx, -22, -96, 38, 14, 6); ctx.fill();
+    cCircle(-3, -98, 8, '#FFE98A');
+  }
+  if (z.type === 'jackinthebox') {
+    ctx.fillStyle = '#E5493C'; roundRect(ctx, -42, -44, 22, 26, 4); ctx.fill();
+    ctx.fillStyle = '#FFD23C'; ctx.fillRect(-38, -40, 14, 4);
+    ctx.strokeStyle = '#C89A4A'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-31, -44); ctx.lineTo(-38, -80); ctx.stroke();
+    cCircle(-38, -82, 6, '#FFD23C');
+  }
+  if (z.type === 'gargantuar' || z.type === 'gargantuar_red') {
+    ctx.save();
+    ctx.translate(-26, -40);
+    ctx.rotate(-0.5 + Math.sin(t * 3 + z.seed) * 0.08);
+    ctx.fillStyle = '#8B6A42'; roundRect(ctx, -50, -7, 82, 14, 6); ctx.fill();
+    cCircle(-50, 0, 10, '#6E5232');
+    ctx.restore();
+    if (!z.threwImp) {
+      ctx.save(); ctx.translate(22, -62); ctx.scale(0.5, 0.5);
+      cEllipse(0, -40, 14, 15, '#A8C48A'); cEllipse(0, -14, 14, 18, '#6B5B8A');
+      cCircle(-6, -42, 4, '#FFFFFF'); cCircle(4, -42, 4, '#FFFFFF');
+      ctx.restore();
+    }
+  }
+  if (z.type === 'imp') {
+    ctx.fillStyle = '#D84A3A'; roundRect(ctx, -12, -86, 20, 8, 3); ctx.fill();
+  }
+  if (z.plantHead) {
+    ctx.save();
+    ctx.translate(-3, -86);
+    ctx.scale(0.56, 0.56);
+    drawPvzPlantShape(z.plantHead, t, null);
+    ctx.restore();
+  }
+  if (z.type === 'newspaper' && (!z.armor || z.armor <= 0)) {
+    ctx.fillStyle = '#F4F0DC'; roundRect(ctx, -36, -74, 38, 34, 3); ctx.fill();
+  }
+
+  // 减速冰霜
+  if (z.slowT > 0) {
+    ctx.fillStyle = 'rgba(120,200,255,0.26)';
+    ctx.beginPath(); ctx.ellipse(-3, -52, 24, 44, 0, 0, TAU); ctx.fill();
+  }
+  // 冻结
+  if (z.freezeT > 0) {
+    ctx.fillStyle = 'rgba(160,225,255,0.45)';
+    roundRect(ctx, -28, -98, 56, 96, 12); ctx.fill();
+  }
+  // 受击闪白
+  if (z.hitFlash > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,' + (z.hitFlash / 0.1 * 0.42) + ')';
+    ctx.beginPath(); ctx.ellipse(-3, -52, 22, 42, 0, 0, TAU); ctx.fill();
+  }
+  if (z.charmed) {
+    ctx.fillStyle = '#FF7AC8';
+    ctx.font = 'bold 16px ' + FONT; ctx.textAlign = 'center';
+    ctx.save(); ctx.scale(-1, 1); ctx.fillText('♥', 0, -104 + Math.sin(t * 4) * 3); ctx.restore();
+  }
+  if (z.freezeT > 0) {
+    ctx.font = 'bold 12px ' + FONT; ctx.textAlign = 'center';
+    ctx.fillStyle = '#CFEFFF';
+    ctx.fillText('❄' + Math.ceil(z.freezeT), 0, -108);
+  }
+
+  ctx.restore();
+}
+>>>>>>> a19025cb54f077078f2a46e526716ec9ffad9f6f
 
 /* ---- 经典模式地图背景 ---- */
 var CLASSIC_GRASS = (function () {
@@ -9185,7 +10012,7 @@ var CS_CLEAR = { x: 826, y: 548, w: 144, h: 50 };
 
 function openClassicSetup(mode) {
   mode = mode || 'adventure';
-  state.cs = { mode: mode, map: classicMap || 'day', deck: (classicDeck || CLASSIC_DEFAULT_DECK).slice() };
+  state.cs = { mode: mode, map: (mode === 'vase' && ['day', 'night', 'roof'].indexOf(classicMap || 'day') < 0) ? 'day' : (classicMap || 'day'), deck: (classicDeck || CLASSIC_DEFAULT_DECK).slice() };
   state.status = 'classic_setup';
   state.hover = null;
   state.selected = null;
@@ -9205,6 +10032,8 @@ var SETUP_MODE_TITLES = {
 
 function drawClassicSetup() {
   var cs = state.cs;
+  // 砸罐模式只有白天/黑夜/屋顶（参考原版：无水路关卡）
+  var mapOrder = (cs.mode === 'vase') ? ['day', 'night', 'roof'] : CLASSIC_MAP_ORDER;
   // 背景
   var bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#213616');
@@ -9222,8 +10051,8 @@ function drawClassicSetup() {
   ctx.fillText('选 1~10 种植物（可不选满）· 50 种植物 · 33 种僵尸 · 6 张地图', 350, 28);
 
   // 地图卡片
-  for (var i = 0; i < CLASSIC_MAP_ORDER.length; i++) {
-    var mk = CLASSIC_MAP_ORDER[i];
+  for (var i = 0; i < mapOrder.length; i++) {
+    var mk = mapOrder[i];
     var M = CLASSIC_MAPS[mk];
     var mx = CS_MAP_X0 + i * CS_MAP_STEP;
     var sel = cs.map === mk;
@@ -9343,10 +10172,11 @@ function drawBtnRect(r, text, primary) {
 
 function handleClassicSetupDown(x, y) {
   var cs = state.cs;
-  for (var i = 0; i < CLASSIC_MAP_ORDER.length; i++) {
+  var mapOrder = (cs.mode === 'vase') ? ['day', 'night', 'roof'] : CLASSIC_MAP_ORDER;
+  for (var i = 0; i < mapOrder.length; i++) {
     var mx = CS_MAP_X0 + i * CS_MAP_STEP;
     if (inRect(x, y, { x: mx, y: CS_MAP_Y, w: CS_MAP_W, h: CS_MAP_H })) {
-      cs.map = CLASSIC_MAP_ORDER[i];
+      cs.map = mapOrder[i];
       sfx('hit');
       return;
     }
