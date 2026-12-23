@@ -14,8 +14,8 @@
 
   /* ---- 辅助绘图原语 ---- */
   function inkStroke(c, col, lw) {
-    c.strokeStyle = col || '#7A4B0E';
-    c.lineWidth = lw || 2.1;
+    c.strokeStyle = col || 'rgba(110,62,12,0.52)';
+    c.lineWidth = lw ? Math.min(lw, 1.55) : 1.15;
     c.lineJoin = 'round';
     c.lineCap = 'round';
     c.stroke();
@@ -44,7 +44,7 @@
     c.restore();
   }
 
-  /* ---- 核心：抽象奶龙一体化梨形身体 + 绿眼 + 棕灰渐变手脚 ---- */
+  /* ---- 核心：3D 绘本厚涂质感梨形奶龙 + 立体翡翠凸眼 + 柔和棕灰手脚 ---- */
   function drawNailongRig(opt, t) {
     var c = B.ctx;
     opt = opt || {};
@@ -54,171 +54,212 @@
     var sx = opt.sx || 1;
     var sy = opt.sy || 1;
 
-    // 呼吸挤压拉伸 + 发射后坐力弹性
+    // 柔和呼吸弹性 + 发射后坐力
     var breath = Math.sin(t * 2.8 + seed);
     var rec = opt.recoil || 0;
-    var stretchX = sx * (1 - breath * 0.025 + rec * 0.07);
-    var stretchY = sy * (1 + breath * 0.03 - rec * 0.055);
-    var leanX = -rec * 3.5;
+    var stretchX = sx * (1 - breath * 0.022 + rec * 0.068);
+    var stretchY = sy * (1 + breath * 0.026 - rec * 0.052);
+    var leanX = -rec * 3.2;
 
-    // 配色方案（默认还原参考图：明黄头肩 -> 暖橙肚底，乳白巨肚，翠绿凸眼，棕灰渐变手脚）
-    var colTop = opt.colTop || '#FFF34E';
-    var colMid = opt.colMid || '#FFD42A';
-    var colBot = opt.colBot || '#F0961A';
-    var colBellyTop = opt.bellyTop || '#FFF8E8';
-    var colBellyBot = opt.bellyBot || '#E4D2B4';
-    var colOutline = opt.outline || '#7B4C0E';
-    var colHandDark = opt.handDark || '#4E4133';
-    var colHandMid = opt.handMid || '#94783F';
-    var colEyeLid = opt.eyeLid || '#53CF5B';
-    var colEyeRim = opt.eyeRim || '#267D32';
+    // 配色方案（精准还原 3D 奶龙原图：明亮柠檬黄头顶 -> 柔金肩颈 -> 暖橙橘肚底，奶油绒肚，翡翠凸眼，炭棕渐变三趾手脚）
+    var colTop = opt.colTop || '#FFF65C';
+    var colMid = opt.colMid || '#FFD82C';
+    var colBot = opt.colBot || '#EC8B16';
+    var colBellyTop = opt.bellyTop || '#FFFBF0';
+    var colBellyMid = opt.bellyMid || '#F5E4C6';
+    var colBellyBot = opt.bellyBot || '#DCC29B';
+    var colOutline = opt.outline || 'rgba(138,76,12,0.48)';
+    var colHandDark = opt.handDark || '#4A3F32';
+    var colHandMid = opt.handMid || '#9E7F44';
+    var colEyeLid = opt.eyeLid || '#55D45E';
+    var colEyeRim = opt.eyeRim || '#1F7A2C';
     var noLegs = !!opt.noLegs;
     var noArms = !!opt.noArms;
-    var armPose = opt.armPose || 'akimbo'; // akimbo | brace | raise | droop | hide | lob
+    var armPose = opt.armPose || 'akimbo';
     var eyeStyle = opt.eyes || 'deadpan';
     var mouthStyle = opt.mouth || 'deadpan';
     var bellyScale = opt.bellyScale || 1;
     var sleep = !!opt.sleep;
 
-    // 自然眨眼周期（每 4.2 秒眨一次，持续 0.14 秒）
-    var blinkPhase = (t + seed * 1.7) % 4.2;
-    var blinking = !sleep && eyeStyle !== 'panic' && eyeStyle !== 'sleep' && blinkPhase > 4.06;
+    // 自然眨眼周期
+    var blinkPhase = (t + seed * 1.7) % 4.3;
+    var blinking = !sleep && eyeStyle !== 'panic' && eyeStyle !== 'sleep' && blinkPhase > 4.16;
 
     c.save();
     c.scale(s, s);
-    c.translate(leanX, 34); // 以脚底为锚点做弹性缩放
+    c.translate(leanX, 34);
     c.scale(stretchX, stretchY);
     c.translate(0, -34);
 
-    // 1. 腿部与八字站姿大脚丫（棕灰渐变脚趾）
+    // 1. 腿部与八字站姿三趾蹼足（柔和渐变无生硬黑边）
     if (!noLegs) {
-      var legStep = Math.sin(t * 2.8 + seed) * 0.6;
-      // 左腿
-      var lgL = c.createLinearGradient(-14, 14, -22, 35);
+      var legStep = Math.sin(t * 2.8 + seed) * 0.5;
+      // 左腿（侧面外撇扁平大脚）
+      var lgL = c.createLinearGradient(-12, 13, -24, 36);
       lgL.addColorStop(0, colBot);
-      lgL.addColorStop(0.62, colHandMid);
+      lgL.addColorStop(0.58, colBot);
+      lgL.addColorStop(0.84, colHandMid);
       lgL.addColorStop(1, colHandDark);
       c.fillStyle = lgL;
       c.beginPath();
-      c.moveTo(-16, 13);
-      c.quadraticCurveTo(-19, 24, -17, 30);
-      c.quadraticCurveTo(-28, 31, -30, 34);
-      c.quadraticCurveTo(-29, 37, -15, 36);
-      c.quadraticCurveTo(-9, 36, -9, 31);
-      c.quadraticCurveTo(-8, 23, -6, 16);
+      c.moveTo(-15.5, 13);
+      c.bezierCurveTo(-17.5, 21, -16, 27, -14.5, 31.5);
+      c.bezierCurveTo(-22, 32, -29.5, 33.2, -30, 35.2);
+      c.bezierCurveTo(-29.5, 36.8, -20, 36.8, -12, 36.2);
+      c.bezierCurveTo(-8.5, 35.8, -8.5, 31.5, -8, 25);
+      c.bezierCurveTo(-7.2, 20, -5.5, 17, -4.5, 15);
       c.closePath();
       c.fill();
-      inkStroke(c, colOutline, 1.8);
+      // 腿部内侧柔影
+      c.fillStyle = 'rgba(130,52,6,0.18)';
+      c.beginPath();
+      c.moveTo(-15.5, 13); c.quadraticCurveTo(-10, 17, -4.5, 15);
+      c.lineTo(-7, 21); c.quadraticCurveTo(-12, 20, -15.5, 13);
+      c.closePath(); c.fill();
+      inkStroke(c, colOutline, 1.0);
 
-      // 右腿（微微外展三趾）
-      var lgR = c.createLinearGradient(12, 14, 24, 36);
+      // 右腿（正斜外展三趾蹼足）
+      var lgR = c.createLinearGradient(8, 13, 24, 37);
       lgR.addColorStop(0, colBot);
-      lgR.addColorStop(0.62, colHandMid);
+      lgR.addColorStop(0.58, colBot);
+      lgR.addColorStop(0.84, colHandMid);
       lgR.addColorStop(1, colHandDark);
       c.fillStyle = lgR;
       c.beginPath();
-      c.moveTo(6, 16);
-      c.quadraticCurveTo(9, 24, 13, 30);
-      c.quadraticCurveTo(10, 35, 16, 36.5 + legStep * 0.2);
-      c.quadraticCurveTo(22, 37.5, 25, 35.5);
-      c.quadraticCurveTo(29, 34.5, 25, 31.5);
-      c.quadraticCurveTo(20, 29.5, 18, 22);
-      c.quadraticCurveTo(18, 17, 16, 12);
+      c.moveTo(4.5, 15.5);
+      c.bezierCurveTo(8, 21, 12.5, 27.5, 14.5, 31.5);
+      c.bezierCurveTo(11, 34, 11.5, 36.4 + legStep * 0.15, 15.5, 36.6);
+      c.bezierCurveTo(18.5, 37.8, 21.5, 37.6, 23, 36.2);
+      c.bezierCurveTo(26.5, 36.2, 27.8, 34.4, 24.5, 32.2);
+      c.bezierCurveTo(21, 30, 18.8, 26.5, 17.5, 20);
+      c.bezierCurveTo(17, 16, 16, 13, 14.5, 11.5);
       c.closePath();
       c.fill();
-      inkStroke(c, colOutline, 1.8);
+      // 脚趾微缝
+      c.strokeStyle = 'rgba(42,32,22,0.45)';
+      c.lineWidth = 0.9;
+      c.beginPath();
+      c.moveTo(16.2, 36.4); c.lineTo(17.5, 34.2);
+      c.moveTo(22.6, 36.0); c.lineTo(21.2, 33.8);
+      c.stroke();
+      inkStroke(c, colOutline, 1.0);
     }
 
-    // 2. 背后/后侧手臂（按姿态摆动）
-    var armSway = Math.sin(t * 2.8 + seed + 0.6) * 0.08 + rec * 0.25;
+    // 2. 左侧手臂（自然垂顺贴合身体弧度）
+    var armSway = Math.sin(t * 2.8 + seed + 0.6) * 0.06 + rec * 0.22;
     if (!noArms) {
-      drawNailongArm(c, -1, armPose, armSway, colMid, colHandMid, colHandDark, colOutline);
+      drawNailongArm(c, -1, armPose, armSway, colTop, colMid, colBot, colHandMid, colHandDark, colOutline);
     }
 
-    // 3. 主体：一体化梨形/葫芦形流畅轮廓（头 -> 粗颈 -> 溜肩 -> 饱满大肚）
-    var bodyGrad = c.createLinearGradient(-16, -38, 16, 26);
-    bodyGrad.addColorStop(0, colTop);
-    bodyGrad.addColorStop(0.42, colMid);
-    bodyGrad.addColorStop(1, colBot);
+    // 3. 主体：原汁原味 3D 流畅梨形（小圆头 -> 修长弧颈 -> 饱满溜肩 -> 巨型垂坠大肚）
+    function traceBodyPath(cc) {
+      cc.beginPath();
+      cc.moveTo(-2, -38.5);
+      // 右侧头顶 -> 柔滑微弧颈 -> 饱满溜肩 -> 浑圆大肚 -> 臀底
+      cc.bezierCurveTo(6.5, -38.5, 10.5, -32, 11.2, -22.5);
+      cc.bezierCurveTo(12.2, -15, 18.5, -10, 23.5, -1.5);
+      cc.bezierCurveTo(28.5, 7.5, 25.5, 20.5, 13.5, 23.8);
+      // 底部饱满收拢
+      cc.bezierCurveTo(4.5, 26.2, -6.5, 26.2, -15.5, 23.6);
+      // 左侧圆腹 -> 柔和肩坡 -> 细弧颈 -> 左额头顶
+      cc.bezierCurveTo(-26.8, 20.2, -28.2, 7.5, -22.5, -2.5);
+      cc.bezierCurveTo(-17.5, -11, -11.8, -15.5, -11.5, -23.5);
+      cc.bezierCurveTo(-11.2, -32.5, -8.5, -38.5, -2, -38.5);
+      cc.closePath();
+    }
 
+    var bodyGrad = c.createLinearGradient(-14, -39, 14, 26);
+    bodyGrad.addColorStop(0, colTop);
+    bodyGrad.addColorStop(0.38, colMid);
+    bodyGrad.addColorStop(0.8, colBot);
+    bodyGrad.addColorStop(1, colBot);
     c.fillStyle = bodyGrad;
-    c.beginPath();
-    c.moveTo(-2, -37);
-    // 右侧头顶 -> 脸颊 -> 粗颈 -> 溜肩 -> 肥大肚腹 -> 底部
-    c.bezierCurveTo(9, -37, 14, -29, 13, -20);
-    c.bezierCurveTo(13, -13, 18, -9, 23, -1);
-    c.bezierCurveTo(29, 8, 27, 21, 14, 24);
-    // 底部圆润收拢
-    c.bezierCurveTo(5, 26.5, -6, 26.5, -15, 24);
-    // 左侧肚腹 -> 溜肩 -> 粗颈 -> 左脸颊 -> 头顶
-    c.bezierCurveTo(-27, 21, -29, 8, -23, -1);
-    c.bezierCurveTo(-18, -9, -13, -13, -13, -20);
-    c.bezierCurveTo(-14, -29, -9, -37, -2, -37);
-    c.closePath();
+    traceBodyPath(c);
     c.fill();
 
-    // 顶部左侧柔和立体高光（塑造 3D 绒感体积）
+    // 3D 体积光影叠层（柔光高光 + 底部次表面暖影 + 侧边环境光反射）
     c.save();
+    traceBodyPath(c);
     c.clip();
-    var rim = c.createRadialGradient(-9, -24, 2, -6, -16, 30);
-    rim.addColorStop(0, 'rgba(255,255,235,0.45)');
-    rim.addColorStop(0.6, 'rgba(255,255,220,0.08)');
-    rim.addColorStop(1, 'rgba(255,255,220,0)');
-    c.fillStyle = rim;
-    c.fillRect(-32, -42, 64, 72);
+    // 顶部与左肩柔和漫反射高光
+    var keyLight = c.createRadialGradient(-7, -28, 2, -5, -18, 34);
+    keyLight.addColorStop(0, 'rgba(255,255,240,0.52)');
+    keyLight.addColorStop(0.45, 'rgba(255,252,210,0.16)');
+    keyLight.addColorStop(1, 'rgba(255,250,200,0)');
+    c.fillStyle = keyLight;
+    c.fillRect(-32, -44, 64, 76);
 
-    // 底部暖色环境遮蔽阴影
-    var ao = c.createLinearGradient(0, 12, 0, 27);
-    ao.addColorStop(0, 'rgba(140,65,5,0)');
-    ao.addColorStop(1, 'rgba(130,58,5,0.28)');
+    // 下颌柔和颈影
+    var chinSh = c.createRadialGradient(-2, -17, 1, -2, -16, 12);
+    chinSh.addColorStop(0, 'rgba(175,92,10,0.22)');
+    chinSh.addColorStop(1, 'rgba(175,92,10,0)');
+    c.fillStyle = chinSh;
+    c.fillRect(-16, -24, 32, 18);
+
+    // 右侧与底部暖橘环境遮蔽（塑造圆滚滚 3D 厚度）
+    var ao = c.createRadialGradient(14, 16, 4, 4, 24, 32);
+    ao.addColorStop(0, 'rgba(165,68,6,0.28)');
+    ao.addColorStop(0.65, 'rgba(155,65,8,0.14)');
+    ao.addColorStop(1, 'rgba(155,65,8,0)');
     c.fillStyle = ao;
-    c.fillRect(-32, 10, 64, 20);
+    c.fillRect(-32, -8, 64, 40);
+
+    // 左边缘柔和轮廓光（Rim Light）
+    c.strokeStyle = 'rgba(255,255,220,0.42)';
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.moveTo(-10, -34);
+    c.bezierCurveTo(-13, -24, -15, -14, -22, -2);
+    c.stroke();
     c.restore();
 
-    // 再次勾勒清晰主体外轮廓
-    c.beginPath();
-    c.moveTo(-2, -37);
-    c.bezierCurveTo(9, -37, 14, -29, 13, -20);
-    c.bezierCurveTo(13, -13, 18, -9, 23, -1);
-    c.bezierCurveTo(29, 8, 27, 21, 14, 24);
-    c.bezierCurveTo(5, 26.5, -6, 26.5, -15, 24);
-    c.bezierCurveTo(-27, 21, -29, 8, -23, -1);
-    c.bezierCurveTo(-18, -9, -13, -13, -13, -20);
-    c.bezierCurveTo(-14, -29, -9, -37, -2, -37);
-    c.closePath();
-    inkStroke(c, colOutline, 2.1);
-
-    // 4. 标志性巨型乳白凸肚皮（含立体体积渐变与肚底柔影）
+    // 4. 标志性巨型乳白绒感凸肚皮（柔和融边无硬黑框！）
     if (!opt.noBelly) {
-      var bx = opt.bellyX || -1;
-      var by = 6;
-      var brx = 18.5 * bellyScale;
-      var bry = 15.2 * bellyScale;
-      // 肚皮下方微弱投影
-      c.fillStyle = 'rgba(155,82,12,0.18)';
+      var bx = (opt.bellyX || 0) - 2.2;
+      var by = 4.2;
+      var brx = 18.8 * bellyScale;
+      var bry = 14.8 * bellyScale;
+
+      // 肚皮底缘微影
+      var bSh = c.createRadialGradient(bx, by + 4.5, brx * 0.4, bx, by + 4.5, brx * 1.05);
+      bSh.addColorStop(0, 'rgba(165,85,12,0.22)');
+      bSh.addColorStop(1, 'rgba(165,85,12,0)');
+      c.fillStyle = bSh;
       c.beginPath();
-      c.ellipse(bx, by + 3.2, brx * 0.96, bry * 0.92, 0, 0, TAU);
+      c.ellipse(bx, by + 3.2, brx * 0.98, bry * 0.96, -0.06, 0, TAU);
       c.fill();
 
-      var bg = c.createRadialGradient(bx - 5, by - 6, 2, bx, by + 2, brx * 1.15);
+      // 丝绒奶油渐变肚皮（贴合 3D 球面光照）
+      var bg = c.createRadialGradient(bx - 6, by - 7, 2, bx + 1, by + 2, brx * 1.18);
       bg.addColorStop(0, colBellyTop);
-      bg.addColorStop(0.68, '#F4E5C8');
-      bg.addColorStop(1, colBellyBot);
+      bg.addColorStop(0.58, colBellyMid);
+      bg.addColorStop(0.92, colBellyBot);
+      bg.addColorStop(1, 'rgba(220,190,148,0.75)');
       c.fillStyle = bg;
       c.beginPath();
-      c.ellipse(bx, by, brx, bry, -0.05, 0, TAU);
+      c.ellipse(bx, by, brx, bry, -0.06, 0, TAU);
+      c.fill();
+
+      // 肚皮顶部丝滑柔光
+      c.fillStyle = 'rgba(255,255,255,0.28)';
+      c.beginPath();
+      c.ellipse(bx - 5.5, by - 6.5, brx * 0.42, bry * 0.25, -0.25, 0, TAU);
       c.fill();
     }
 
-    // 5. 前侧手臂（叉腰/抱道具，压在肚皮边缘更有前后层次感）
+    // 柔和外轮廓（极细腻暖色边线，告别粗糙粗黑边）
+    traceBodyPath(c);
+    inkStroke(c, colOutline, 1.15);
+
+    // 5. 前侧手臂（无缝衔接肩部 + 腋窝柔影 + 炭棕小手，告别廉价“挂钩臂”！）
     if (!noArms) {
-      drawNailongArm(c, 1, armPose, -armSway, colMid, colHandMid, colHandDark, colOutline);
+      drawNailongArm(c, 1, armPose, -armSway, colTop, colMid, colBot, colHandMid, colHandDark, colOutline);
     }
 
     // 6. 头部特征回调（允许植物在脸前/头顶自然融合）
     if (opt.onFaceBefore) opt.onFaceBefore(c, t);
 
-    // 7. 灵魂特征：突出绿眼眶大黑瞳！
+    // 7. 灵魂特征：3D 立体翡翠绿凸眼 + 眼窝阴影 + 深邃亮瞳！
     if (!opt.noEyes) {
       drawNailongGreenEyes(c, sleep ? 'sleep' : (blinking ? 'blink' : eyeStyle), colEyeLid, colEyeRim, opt.eyeOffsetX || 0, opt.eyeOffsetY || 0, t);
     }
@@ -228,98 +269,137 @@
       drawNailongMouth(c, sleep ? 'sleep' : mouthStyle, opt.eyeOffsetX || 0, opt.eyeOffsetY || 0, rec);
     }
 
-    // 9. 自定义表面装饰回调（裂纹/汗珠/高光等）
+    // 9. 自定义表面装饰回调
     if (opt.onOverlay) opt.onOverlay(c, t);
 
     c.restore();
   }
 
-  function drawNailongArm(c, side, pose, sway, colMid, colHandMid, colHandDark, colOutline) {
+  function drawNailongArm(c, side, pose, sway, colTop, colMid, colBot, colHandMid, colHandDark, colOutline) {
     c.save();
-    var sx = side * 18;
-    var sy = -5;
+    var sx = side === 1 ? 14.5 : -17.5;
+    var sy = side === 1 ? -6.5 : -5.5;
     c.translate(sx, sy);
 
     var rot = 0;
-    if (pose === 'raise') rot = side * -1.45 + sway;
-    else if (pose === 'brace') rot = side * -0.45 + sway * 0.5;
-    else if (pose === 'hide') rot = side * -2.1 + sway * 0.3;
-    else if (pose === 'lob') rot = side === 1 ? -1.1 + sway * 1.6 : 0.25 + sway;
+    if (pose === 'raise') rot = side * -1.35 + sway;
+    else if (pose === 'brace') rot = side * -0.4 + sway * 0.5;
+    else if (pose === 'hide') rot = side * -1.95 + sway * 0.3;
+    else if (pose === 'lob') rot = side === 1 ? -1.05 + sway * 1.4 : 0.22 + sway;
     else rot = sway;
     c.rotate(rot);
 
-    var ag = c.createLinearGradient(0, 0, side * 4, 22);
-    ag.addColorStop(0, colMid);
-    ag.addColorStop(0.62, colMid);
-    ag.addColorStop(0.84, colHandMid);
+    var ag = c.createLinearGradient(-3, -4, side * 5, 22);
+    ag.addColorStop(0, colTop);
+    ag.addColorStop(0.32, colMid);
+    ag.addColorStop(0.7, colBot);
+    ag.addColorStop(0.86, colHandMid);
     ag.addColorStop(1, colHandDark);
     c.fillStyle = ag;
 
-    c.beginPath();
     if (pose === 'akimbo' && side === 1) {
-      // 经典叉腰弯曲右臂（呼应参考图）
-      c.moveTo(-2, -3);
-      c.bezierCurveTo(10, 0, 12, 11, 5, 16);
-      c.bezierCurveTo(1, 19, -5, 18, -6, 14.5);
-      c.bezierCurveTo(-7, 11.5, -2, 10, 1, 9.5);
-      c.bezierCurveTo(3, 8, 2, 4, -4, 3);
+      // 还原参考图右侧自然贴身曲臂：无缝自肩部滑下，腋窝有温柔折痕影，小手贴肚边！
+      c.beginPath();
+      c.moveTo(-2.5, -5.5);
+      c.bezierCurveTo(6.5, -1.5, 13.5, 5.5, 11.2, 11.5);
+      c.bezierCurveTo(9.2, 16.5, 3.8, 20.5, -0.5, 21.5);
+      c.bezierCurveTo(-4.2, 22.2, -6.2, 19.8, -5.2, 16.5);
+      c.bezierCurveTo(-4.4, 14.2, -1.2, 12.2, 2.2, 9.8);
+      c.bezierCurveTo(3.8, 8.2, 2.2, 4.8, -2.5, 2.2);
+      c.closePath();
+      c.fill();
+
+      // 仅勾勒外侧与小手轮廓（肩部内侧无缝融合入身体！）
+      c.strokeStyle = colOutline;
+      c.lineWidth = 1.05;
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(2.5, -2.8);
+      c.bezierCurveTo(9.5, 1.5, 13.5, 6.2, 11.2, 11.5);
+      c.bezierCurveTo(9.2, 16.5, 3.8, 20.5, -0.5, 21.5);
+      c.bezierCurveTo(-4.2, 22.2, -6.2, 19.8, -5.2, 16.5);
+      c.bezierCurveTo(-4.2, 13.8, -0.8, 12.0, 2.2, 9.8);
+      c.stroke();
+
+      // 腋窝温柔立体暗折痕（像真实 3D 奶龙照片里的腋下小弯影！）
+      c.strokeStyle = 'rgba(155,58,8,0.48)';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(-2.2, 1.6);
+      c.quadraticCurveTo(1.8, 4.2, 3.5, 7.6);
+      c.stroke();
+
+      // 手臂外侧高光
+      c.strokeStyle = 'rgba(255,255,220,0.45)';
+      c.lineWidth = 1.8;
+      c.beginPath();
+      c.moveTo(5.5, 1.2);
+      c.quadraticCurveTo(10.2, 6.5, 7.8, 12.5);
+      c.stroke();
     } else {
-      // 自然垂落微弯手臂 + 暗灰小手掌
-      c.moveTo(-side * 2, -3);
-      c.bezierCurveTo(side * 8, 1, side * 9, 13, side * 5, 19);
-      c.bezierCurveTo(side * 3, 22, -side * 1, 21.5, -side * 1.5, 17.5);
-      c.bezierCurveTo(-side * 1, 13, side * 1, 8, -side * 4, 4);
+      // 自然微弯垂臂（左臂/举臂/投掷臂，柔和流线 + 炭棕圆掌）
+      c.beginPath();
+      c.moveTo(-side * 1.5, -4);
+      c.bezierCurveTo(side * 6.5, 1, side * 7.8, 11.5, side * 4.5, 18.8);
+      c.bezierCurveTo(side * 2.8, 22, -side * 1.2, 21.5, -side * 2.0, 17.8);
+      c.bezierCurveTo(-side * 1.4, 12.5, side * 0.5, 7.2, -side * 3.2, 3.2);
+      c.closePath();
+      c.fill();
+      inkStroke(c, colOutline, 1.0);
     }
-    c.closePath();
-    c.fill();
-    inkStroke(c, colOutline, 1.7);
     c.restore();
   }
 
   function drawNailongGreenEyes(c, style, lidCol, rimCol, ox, oy, t) {
-    // 位置贴近参考图：头顶偏高、略微外凸的左右两颗绿眼
+    // 精准还原 3D 奶龙：头顶偏高、3/4 视角微外凸的两颗翡翠绿球眼
     var eyes = [
-      { x: -7.5 + ox, y: -27.5 + oy, rx: 5.1, ry: 5.5, px: -0.6 },
-      { x: 6.8 + ox,  y: -27.5 + oy, rx: 5.5, ry: 5.8, px: 0.7 }
+      { x: -8.6 + ox, y: -28.8 + oy, rx: 4.1, ry: 5.0, px: -0.7, side: -1 },
+      { x: 4.4 + ox,  y: -28.4 + oy, rx: 4.8, ry: 5.2, px: 0.4,  side: 1 }
     ];
     for (var i = 0; i < 2; i++) {
       var e = eyes[i];
       c.save();
       c.translate(e.x, e.y);
 
-      // 突出绿眼眶球体渐变
-      var eg = c.createRadialGradient(-1.5, -2, 0.8, 0, 0, e.rx * 1.25);
-      eg.addColorStop(0, '#96FF8E');
-      eg.addColorStop(0.55, lidCol);
-      eg.addColorStop(1, rimCol);
+      // 眼眶底部立体投影（让绿眼球呈现真实 3D 凸起感）
+      c.fillStyle = 'rgba(135,78,8,0.22)';
+      c.beginPath();
+      c.ellipse(0.4, 1.4, e.rx * 1.08, e.ry * 0.96, 0, 0, TAU);
+      c.fill();
+
+      // 翡翠绿立体眼球渐变
+      var eg = c.createRadialGradient(-1.4, -1.8, 0.5, 0, 0, e.rx * 1.28);
+      eg.addColorStop(0, '#B6FFA4');
+      eg.addColorStop(0.48, lidCol);
+      eg.addColorStop(0.86, rimCol);
+      eg.addColorStop(1, '#14521E');
       c.fillStyle = eg;
       c.beginPath();
       c.ellipse(0, 0, e.rx, e.ry, 0, 0, TAU);
       c.fill();
-      c.strokeStyle = rimCol;
-      c.lineWidth = 1.3;
+      c.strokeStyle = 'rgba(20,86,32,0.55)';
+      c.lineWidth = 0.85;
       c.stroke();
 
       if (style === 'sleep' || style === 'blink') {
-        // 闭眼柔和弧线
-        c.strokeStyle = '#1B5E24';
-        c.lineWidth = 2.0;
+        c.strokeStyle = '#185420';
+        c.lineWidth = 1.7;
         c.lineCap = 'round';
         c.beginPath();
-        c.arc(0, 0.5, e.rx * 0.55, 0.15 * Math.PI, 0.85 * Math.PI);
+        c.arc(0, 0.6, e.rx * 0.54, 0.14 * Math.PI, 0.86 * Math.PI);
         c.stroke();
       } else if (style === 'hypno') {
-        // 催眠螺旋瞳孔
         c.fillStyle = '#2B0D3A';
         c.beginPath();
         c.arc(e.px, 0, e.rx * 0.66, 0, TAU);
         c.fill();
         c.strokeStyle = '#FF8AE2';
-        c.lineWidth = 1.5;
+        c.lineWidth = 1.4;
         c.beginPath();
         var rot = (t || 0) * 5;
         for (var a = 0; a < 9; a++) {
-          var rr = a * 0.38;
+          var rr = a * 0.34;
           var ang = rot + a * 0.85;
           var sx = e.px + Math.cos(ang) * rr;
           var sy = Math.sin(ang) * rr;
@@ -327,42 +407,43 @@
         }
         c.stroke();
       } else {
-        // 标志性漆黑大瞳孔
-        var pr = style === 'panic' ? e.rx * 0.48 : e.rx * 0.68;
-        c.fillStyle = style === 'fierce' ? '#D81E1E' : '#121212';
+        // 深邃漆黑亮瞳（贴近原版呆萌绿眼比例）
+        var pr = style === 'panic' ? e.rx * 0.48 : e.rx * 0.64;
+        c.fillStyle = style === 'fierce' ? '#D41C1C' : '#0E1210';
         c.beginPath();
-        c.arc(e.px, 0.3, pr, 0, TAU);
+        c.arc(e.px, 0.25, pr, 0, TAU);
         c.fill();
         if (style === 'fierce') {
           c.fillStyle = '#FFE44D';
           c.beginPath();
-          c.arc(e.px, 0.3, pr * 0.45, 0, TAU);
+          c.arc(e.px, 0.25, pr * 0.44, 0, TAU);
           c.fill();
         }
-        // 双高光点（灵动立体，不死板）
-        c.fillStyle = '#FFFFFF';
+        // 细腻玻璃感微高光（避免俗气巨大动漫白斑）
+        c.fillStyle = 'rgba(255,255,255,0.92)';
         c.beginPath();
-        c.arc(e.px - pr * 0.32, -pr * 0.32, 1.35, 0, TAU);
+        c.ellipse(e.px - pr * 0.34, -pr * 0.34, 1.05, 0.85, -0.4, 0, TAU);
         c.fill();
+        c.fillStyle = 'rgba(200,255,210,0.45)';
         c.beginPath();
-        c.arc(e.px + pr * 0.35, pr * 0.35, 0.65, 0, TAU);
+        c.arc(e.px + pr * 0.34, pr * 0.36, 0.48, 0, TAU);
         c.fill();
 
-        // 专注/愤怒状态：斜切绿色上眼睑（保留抽象奶龙气质又带战意）
+        // 战意/专注斜眼睑
         if (style === 'angry' || style === 'focus') {
           c.fillStyle = lidCol;
           c.beginPath();
           c.moveTo(-e.rx - 0.5, -e.ry - 0.5);
           c.lineTo(e.rx + 0.5, -e.ry - 0.5);
-          c.lineTo(e.rx + 0.5, i === 0 ? -0.5 : -2.6);
-          c.lineTo(-e.rx - 0.5, i === 0 ? -2.6 : -0.5);
+          c.lineTo(e.rx + 0.5, i === 0 ? -0.6 : -2.4);
+          c.lineTo(-e.rx - 0.5, i === 0 ? -2.4 : -0.6);
           c.closePath();
           c.fill();
-          c.strokeStyle = '#1E6126';
-          c.lineWidth = 1.6;
+          c.strokeStyle = '#1B5E24';
+          c.lineWidth = 1.3;
           c.beginPath();
-          if (i === 0) { c.moveTo(-e.rx, -2.5); c.lineTo(e.rx, -0.4); }
-          else { c.moveTo(-e.rx, -0.4); c.lineTo(e.rx, -2.5); }
+          if (i === 0) { c.moveTo(-e.rx, -2.3); c.lineTo(e.rx, -0.5); }
+          else { c.moveTo(-e.rx, -0.5); c.lineTo(e.rx, -2.3); }
           c.stroke();
         }
       }
@@ -372,91 +453,113 @@
 
   function drawNailongMouth(c, style, ox, oy, rec) {
     c.save();
-    c.translate(ox, -19.5 + oy);
+    c.translate(ox - 1.5, -21.2 + oy);
     if (style === 'shoot' || rec > 0.08) {
-      // 射击张嘴“啵”
-      c.fillStyle = '#8F2920';
+      c.fillStyle = '#7A2018';
       c.beginPath();
-      c.ellipse(1.5, 0.5, 4.4, 3.6 + rec * 3, 0, 0, TAU);
+      c.ellipse(1.5, 0.4, 4.1, 3.2 + rec * 2.8, 0, 0, TAU);
       c.fill();
-      c.strokeStyle = '#5A320C';
-      c.lineWidth = 1.5;
+      c.strokeStyle = 'rgba(95,46,12,0.65)';
+      c.lineWidth = 1.1;
       c.stroke();
     } else if (style === 'open') {
-      c.fillStyle = '#A02E28';
+      c.fillStyle = '#8F2620';
       c.beginPath();
-      c.ellipse(0, 1.2, 6.2, 4.4, 0, 0, TAU);
+      c.ellipse(0, 1.0, 5.6, 3.9, 0, 0, TAU);
       c.fill();
-      c.fillStyle = '#FF7E7E';
+      c.fillStyle = '#FF8686';
       c.beginPath();
-      c.ellipse(0, 3.2, 3.8, 1.8, 0, 0, TAU);
+      c.ellipse(0, 2.8, 3.4, 1.6, 0, 0, TAU);
       c.fill();
-      c.strokeStyle = '#5A320C';
-      c.lineWidth = 1.6;
+      c.strokeStyle = 'rgba(95,46,12,0.65)';
+      c.lineWidth = 1.15;
       c.stroke();
     } else if (style === 'grimace') {
-      c.strokeStyle = '#5A320C';
-      c.lineWidth = 1.8;
+      c.strokeStyle = '#4E310C';
+      c.lineWidth = 1.45;
       c.lineCap = 'round';
       c.beginPath();
-      c.moveTo(-6, 1.5);
-      c.quadraticCurveTo(-3, -1, 0, 1.5);
-      c.quadraticCurveTo(3, -1, 6, 1.5);
+      c.moveTo(-5.5, 1.2);
+      c.quadraticCurveTo(-2.8, -0.8, 0, 1.2);
+      c.quadraticCurveTo(2.8, -0.8, 5.5, 1.2);
       c.stroke();
     } else if (style === 'sleep') {
-      c.fillStyle = '#7A3520';
+      c.fillStyle = '#6E321C';
       c.beginPath();
-      c.arc(0, 1, 2.2, 0, TAU);
+      c.arc(0, 0.8, 1.9, 0, TAU);
       c.fill();
     } else if (style === 'smile') {
-      c.strokeStyle = '#5A320C';
-      c.lineWidth = 1.9;
+      c.strokeStyle = '#4E310C';
+      c.lineWidth = 1.55;
       c.lineCap = 'round';
       c.beginPath();
-      c.moveTo(-6.2, -0.2);
-      c.quadraticCurveTo(0, 3.2, 6.2, -0.2);
+      c.moveTo(-5.6, -0.2);
+      c.quadraticCurveTo(0, 2.8, 5.6, -0.2);
       c.stroke();
     } else {
-      // 标志性淡定水平一字嘴（极高还原度！）
-      c.strokeStyle = '#52340C';
-      c.lineWidth = 1.9;
+      // 标志性淡定水平一字小嘴 + 唇下柔影（高还原度！）
+      c.strokeStyle = 'rgba(160,82,12,0.28)';
+      c.lineWidth = 2.6;
       c.lineCap = 'round';
       c.beginPath();
-      c.moveTo(-6.5, 0.2);
-      c.quadraticCurveTo(-0.5, 1.1, 5.5, -0.1);
+      c.moveTo(-5.6, 1.1);
+      c.quadraticCurveTo(-0.5, 1.8, 4.6, 0.7);
+      c.stroke();
+
+      c.strokeStyle = '#3B2810';
+      c.lineWidth = 1.45;
+      c.beginPath();
+      c.moveTo(-5.8, 0.2);
+      c.quadraticCurveTo(-0.5, 0.9, 4.8, -0.1);
       c.stroke();
     }
     c.restore();
   }
 
-  /* ---- 植物有机部件：立体炮嘴、花瓣领、立体蘑菇伞盖、木质投石臂 ---- */
+  /* ---- 植物有机部件：立体波纹炮嘴、脉络叶片、丝绒花瓣、菌褶伞盖 ---- */
   function drawOrganicSnout(c, x, y, len, rad, colLight, colDark, rimCol, rec) {
     c.save();
     c.translate(x - rec * 3, y);
-    var g = c.createLinearGradient(0, -rad, 0, rad);
+    // 炮口根部与脸颊衔接柔和暗影
+    c.fillStyle = 'rgba(85,55,10,0.22)';
+    c.beginPath(); c.ellipse(-2, 1.5, 4.5, rad * 0.85, 0, 0, TAU); c.fill();
+
+    var g = c.createLinearGradient(0, -rad * 1.1, 0, rad * 1.1);
     g.addColorStop(0, colLight);
-    g.addColorStop(1, colDark);
+    g.addColorStop(0.55, colDark);
+    g.addColorStop(1, rimCol || '#245816');
     c.fillStyle = g;
-    // 无缝锥形喇叭口（而非生硬椭圆拼接）
     c.beginPath();
     c.moveTo(-4, -rad * 0.72);
-    c.quadraticCurveTo(len * 0.5, -rad * 0.62, len, -rad * 1.12);
-    c.quadraticCurveTo(len + 4.5, 0, len, rad * 1.12);
-    c.quadraticCurveTo(len * 0.5, rad * 0.62, -4, rad * 0.72);
+    c.quadraticCurveTo(len * 0.45, -rad * 0.6, len, -rad * 1.16);
+    c.quadraticCurveTo(len + 4.8, 0, len, rad * 1.16);
+    c.quadraticCurveTo(len * 0.45, rad * 0.6, -4, rad * 0.72);
     c.closePath();
     c.fill();
-    inkStroke(c, rimCol || '#2E6A1E', 1.7);
-    // 炮口深腔
-    c.fillStyle = '#1E3C14';
-    c.beginPath();
-    c.ellipse(len, 0, rad * 0.42, rad * 0.85, 0, 0, TAU);
-    c.fill();
-    // 上沿高光
-    c.strokeStyle = 'rgba(255,255,255,0.45)';
+    inkStroke(c, rimCol || '#235A18', 1.25);
+
+    // 炮管装饰棱环（呼应高清手绘 peashooter/repeater 立体环纹）
+    c.strokeStyle = 'rgba(255,255,255,0.35)';
     c.lineWidth = 1.4;
     c.beginPath();
-    c.moveTo(0, -rad * 0.45);
-    c.lineTo(len - 3, -rad * 0.72);
+    c.arc(len * 0.42, 0, rad * 0.68, -1.15, 1.15);
+    c.stroke();
+
+    // 炮口深腔与唇缘反光
+    var cav = c.createRadialGradient(len - 1, -1, 1, len, 0, rad * 0.9);
+    cav.addColorStop(0, '#0E240A');
+    cav.addColorStop(1, '#26521B');
+    c.fillStyle = cav;
+    c.beginPath();
+    c.ellipse(len, 0, rad * 0.44, rad * 0.86, 0, 0, TAU);
+    c.fill();
+    // 顶部水润高光条
+    c.strokeStyle = 'rgba(255,255,235,0.58)';
+    c.lineWidth = 1.6;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(0, -rad * 0.48);
+    c.quadraticCurveTo(len * 0.5, -rad * 0.58, len - 2, -rad * 0.82);
     c.stroke();
     c.restore();
   }
@@ -465,22 +568,41 @@
     c.save();
     c.translate(x, y);
     c.rotate(sway || 0);
-    // 后叶
+    // 后侧副叶
     c.fillStyle = col2;
     c.beginPath();
     c.moveTo(0, 0);
-    c.bezierCurveTo(-12, -10, -18, -2, -10, 6);
+    c.bezierCurveTo(-13, -11, -19, -2, -10.5, 6);
     c.quadraticCurveTo(-4, 5, 0, 0);
     c.fill();
-    inkStroke(c, '#235A18', 1.4);
-    // 主叶
-    c.fillStyle = col1;
+    inkStroke(c, '#1F5216', 1.05);
+    // 右侧小嫩叶
+    c.fillStyle = col2;
+    c.beginPath();
+    c.moveTo(2, 1);
+    c.bezierCurveTo(10, -8, 16, -2, 10, 5);
+    c.quadraticCurveTo(5, 4, 2, 1);
+    c.fill();
+    inkStroke(c, '#1F5216', 1.0);
+    // 主叶（双色渐变 + 叶脉高光）
+    var lg = c.createLinearGradient(-4, -14, 6, 4);
+    lg.addColorStop(0, '#A8F568');
+    lg.addColorStop(0.5, col1);
+    lg.addColorStop(1, col2);
+    c.fillStyle = lg;
+    c.beginPath();
+    c.moveTo(0, 1);
+    c.bezierCurveTo(-5, -14, 11, -15, 8.5, -2);
+    c.quadraticCurveTo(5, 3, 0, 1);
+    c.fill();
+    inkStroke(c, '#1F5216', 1.05);
+    // 中央叶脉
+    c.strokeStyle = 'rgba(235,255,190,0.65)';
+    c.lineWidth = 1.0;
     c.beginPath();
     c.moveTo(0, 0);
-    c.bezierCurveTo(-4, -14, 10, -14, 8, -2);
-    c.quadraticCurveTo(5, 3, 0, 0);
-    c.fill();
-    inkStroke(c, '#235A18', 1.4);
+    c.quadraticCurveTo(2.5, -6, 5.5, -9.5);
+    c.stroke();
     c.restore();
   }
 
@@ -496,7 +618,8 @@
         c.rotate(a);
         var pg = c.createLinearGradient(r - 4, 0, r + len, 0);
         pg.addColorStop(0, pass === 0 ? colOuter : colInner);
-        pg.addColorStop(1, pass === 0 ? colInner : '#FFF4A8');
+        pg.addColorStop(0.65, pass === 0 ? colInner : '#FFEC7A');
+        pg.addColorStop(1, '#FFF8C4');
         c.fillStyle = pg;
         c.beginPath();
         c.moveTo(r - 4, 0);
@@ -504,8 +627,15 @@
         c.bezierCurveTo(r + len * 0.9, w * 0.65, r + len * 0.35, w, r - 4, 0);
         c.closePath();
         c.fill();
-        c.strokeStyle = 'rgba(130,75,10,0.65)';
-        c.lineWidth = 1.2;
+        c.strokeStyle = 'rgba(138,76,12,0.45)';
+        c.lineWidth = 0.95;
+        c.stroke();
+        // 花瓣中心纹线
+        c.strokeStyle = 'rgba(255,255,240,0.42)';
+        c.lineWidth = 0.9;
+        c.beginPath();
+        c.moveTo(r + 1, 0);
+        c.lineTo(r + len * 0.72, 0);
         c.stroke();
         c.restore();
       }
@@ -516,41 +646,63 @@
   function drawMushroomCap(c, y, rx, ry, colTop, colBot, rimCol, spots, spotCol) {
     c.save();
     c.translate(0, y);
-    // 伞底菌褶（立体厚度）
-    c.fillStyle = '#D9CCB2';
+    // 伞底菌褶（立体厚度 + 放射状细腻褶纹）
+    var gillG = c.createRadialGradient(0, 1, 2, 0, 2.5, rx * 0.92);
+    gillG.addColorStop(0, '#B5A288');
+    gillG.addColorStop(1, '#EFE5CE');
+    c.fillStyle = gillG;
     c.beginPath();
-    c.ellipse(0, 2.5, rx * 0.9, ry * 0.42, 0, 0, TAU);
+    c.ellipse(0, 2.5, rx * 0.91, ry * 0.44, 0, 0, TAU);
     c.fill();
-    c.strokeStyle = '#7A6852';
-    c.lineWidth = 1.3;
+    c.strokeStyle = 'rgba(105,84,62,0.45)';
+    c.lineWidth = 0.9;
+    for (var gi = -4; gi <= 4; gi++) {
+      c.beginPath();
+      c.moveTo(gi * (rx * 0.08), 1);
+      c.lineTo(gi * (rx * 0.2), 2.5 + ry * 0.36);
+      c.stroke();
+    }
+    c.strokeStyle = 'rgba(95,72,50,0.6)';
+    c.lineWidth = 1.05;
+    c.beginPath();
+    c.ellipse(0, 2.5, rx * 0.91, ry * 0.44, 0, 0, TAU);
     c.stroke();
-    // 伞顶拱形圆穹
-    var mg = c.createRadialGradient(-rx * 0.3, -ry * 0.65, 2, 0, 0, rx * 1.15);
+
+    // 伞顶饱满圆穹
+    var mg = c.createRadialGradient(-rx * 0.32, -ry * 0.72, 2, 0, 0, rx * 1.18);
     mg.addColorStop(0, colTop);
-    mg.addColorStop(1, colBot);
+    mg.addColorStop(0.72, colBot);
+    mg.addColorStop(1, rimCol || '#3E2252');
     c.fillStyle = mg;
     c.beginPath();
     c.moveTo(-rx, 1);
-    c.bezierCurveTo(-rx * 1.05, -ry * 1.45, rx * 1.05, -ry * 1.45, rx, 1);
-    c.quadraticCurveTo(0, ry * 0.42, -rx, 1);
+    c.bezierCurveTo(-rx * 1.06, -ry * 1.48, rx * 1.06, -ry * 1.48, rx, 1);
+    c.quadraticCurveTo(0, ry * 0.44, -rx, 1);
     c.closePath();
     c.fill();
+
+    // 伞顶柔和釉面高光
+    c.fillStyle = 'rgba(255,255,255,0.22)';
+    c.beginPath();
+    c.ellipse(-rx * 0.28, -ry * 0.62, rx * 0.32, ry * 0.22, -0.35, 0, TAU);
+    c.fill();
+
     // 斑点
     if (spots) {
-      c.fillStyle = spotCol || 'rgba(255,248,230,0.85)';
+      c.fillStyle = spotCol || 'rgba(255,248,230,0.88)';
       for (var i = 0; i < spots.length; i++) {
         c.beginPath();
         c.ellipse(spots[i][0], spots[i][1], spots[i][2], spots[i][2] * 0.72, spots[i][3] || 0, 0, TAU);
         c.fill();
       }
     }
-    // 轮廓
+    // 柔和轮廓
     c.beginPath();
     c.moveTo(-rx, 1);
-    c.bezierCurveTo(-rx * 1.05, -ry * 1.45, rx * 1.05, -ry * 1.45, rx, 1);
-    c.quadraticCurveTo(0, ry * 0.42, -rx, 1);
+    c.bezierCurveTo(-rx * 1.06, -ry * 1.48, rx * 1.06, -ry * 1.48, rx, 1);
+    c.quadraticCurveTo(0, ry * 0.44, -rx, 1);
     c.closePath();
-    inkStroke(c, rimCol || '#4A2B5E', 1.8);
+    inkStroke(c, rimCol || '#4A2B5E', 1.25);
     c.restore();
   }
 
@@ -614,9 +766,95 @@
     }
   }
 
-  /* ---- 对外接口：基础奶龙形象（菜单/图鉴/通用调用） ---- */
+  /* ---- 对外接口：基础奶龙形象（优先高清手绘英雄立绘，回退矢量） ---- */
   function drawDragonBase(opt, t) {
+    var img = global.NLSprites && global.NLSprites.getUI('nailong_hero');
+    if (img && (!opt || !opt.forceVector)) {
+      var c = B.ctx;
+      t = t || 0;
+      var breath = Math.sin(t * 2.6);
+      var s = (opt && opt.s) || 1;
+      c.save();
+      c.scale(s, s);
+      c.translate(0, 36);
+      c.scale(1 - breath * 0.025, 1 + breath * 0.03);
+      c.translate(0, -36);
+      c.drawImage(img, -46, -50, 92, 92);
+      c.restore();
+      return;
+    }
     drawNailongRig(opt || {}, t || 0);
+  }
+
+  /* ---- 高清 AI 手绘奶龙植物精灵 + 弹性动画合成渲染 ---- */
+  function drawPlantSprite(img, key, t, P, seed, rec, hpRatio, sleep) {
+    var c = B.ctx;
+    // 未装填的土豆奶：先展示埋土闪烁状态，武装后再弹出高清奶龙立绘
+    if (key === 'potatomine' && P.armed === false) return false;
+
+    var breath = Math.sin(t * 2.9 + seed);
+    var sx = 1 - breath * 0.03 + rec * 0.12;
+    var sy = 1 + breath * 0.036 - rec * 0.085;
+    var tilt = Math.sin(t * 2.1 + seed) * 0.024 - rec * 0.095;
+    var yShift = 0;
+
+    // 专属状态动画形变
+    if (key === 'scaredyshroom' && P.hiding) {
+      sy *= 0.65; sx *= 1.14; tilt = Math.sin(t * 26) * 0.04;
+    } else if (key === 'chomper' && P.chew > 0) {
+      var ch = Math.sin(t * 10);
+      sx *= 1 + ch * 0.09; sy *= 1 - ch * 0.06;
+    } else if ((key === 'cherrybomb' || key === 'jalapeno' || key === 'doomshroom') && P.fuse !== undefined && P.fuse < 1) {
+      var sw = 1 + (1 - P.fuse) * 0.28 + Math.sin(t * 24) * 0.05;
+      sx *= sw; sy *= sw;
+    } else if (key === 'umbrellaleaf' && P.pop > 0) {
+      yShift = -Math.sin(Math.min(1, P.pop / 0.4) * Math.PI) * 11;
+      sx *= 1.08; sy *= 1.08;
+    } else if (key === 'sunshroom' && P.grown === false) {
+      sx *= 0.8; sy *= 0.8;
+    } else if (sleep) {
+      sx *= 1.04; sy *= 0.9; tilt = 0.05 * Math.sin(t * 1.4 + seed);
+    }
+
+    // 产阳光/激活时的暖金光晕
+    if (P.pop > 0 && (key === 'sunflower' || key === 'twinsunflower' || key === 'marigold' || key === 'sunshroom' || key === 'plantern')) {
+      c.save();
+      var gg = c.createRadialGradient(0, -6, 6, 0, -6, 42 + (0.5 - P.pop) * 40);
+      gg.addColorStop(0, 'rgba(255,244,140,' + B.clamp(P.pop * 0.95, 0, 0.5) + ')');
+      gg.addColorStop(1, 'rgba(255,220,90,0)');
+      c.fillStyle = gg;
+      c.beginPath(); c.arc(0, -6, 48, 0, TAU); c.fill();
+      c.restore();
+    }
+
+    var sz = (key === 'tallnut' || key === 'cobcannon' || key === 'threepeater' || key === 'umbrellaleaf') ? 96 :
+             ((key === 'puffshroom' || key === 'seashroom' || key === 'coffeebean') ? 74 : 88);
+
+    c.save();
+    c.translate(-rec * 3.5, 36 + yShift);
+    c.rotate(tilt);
+    c.scale(sx, sy);
+    c.translate(0, -36);
+    if (sleep) c.globalAlpha = 0.78;
+    c.drawImage(img, -sz / 2, 36 - sz, sz, sz);
+    c.globalAlpha = 1;
+
+    // 防御植物损伤裂纹 & 汗珠叠加
+    if ((key === 'wallnut' || key === 'tallnut' || key === 'garlic') && hpRatio < 0.68) {
+      drawDamageCracks(c, hpRatio);
+    }
+    // 胆小奶躲藏惊恐汗珠
+    if (key === 'scaredyshroom' && P.hiding) {
+      c.fillStyle = '#8CE0FF';
+      c.beginPath(); c.moveTo(18, -24); c.quadraticCurveTo(22, -18, 18, -15); c.quadraticCurveTo(14, -18, 18, -24); c.fill();
+    }
+    // 冰霜系漂浮雪花粒子
+    if (key === 'snowpea' || key === 'wintermelon' || key === 'iceshroom') {
+      drawSnowflake(-26, -34 + Math.sin(t * 2 + seed) * 3, 4.8, t * 0.9, '#FFFFFF');
+      drawSnowflake(25, -42 + Math.cos(t * 2.2 + seed) * 3, 3.8, -t * 1.1, '#D8F6FF');
+    }
+    c.restore();
+    return true;
   }
 
   /* ---- 50 种经典奶龙植物二次创作 ---- */
@@ -629,6 +867,11 @@
     var hpRatio = (P.hp !== undefined && P.maxHp) ? P.hp / P.maxHp : 1;
     var sleep = !!(P.sleep && !P.awake);
     var leafSway = Math.sin(t * 2.5 + seed) * 0.12;
+
+    var spImg = global.NLSprites && global.NLSprites.getPlant(key);
+    if (spImg && drawPlantSprite(spImg, key, t, P, seed, rec, hpRatio, sleep)) {
+      return;
+    }
 
     c.save();
 
@@ -1508,10 +1751,14 @@
     var c = B.ctx;
     var def = B.PLANTS[p.type];
 
-    // 地面柔影
-    c.fillStyle = 'rgba(0,0,0,0.22)';
+    // 地面柔和环境遮蔽投影（羽化渐变代替死板灰椭圆）
+    var shG = c.createRadialGradient(p.x, p.y + 32, 3, p.x, p.y + 32, 30);
+    shG.addColorStop(0, 'rgba(18,28,12,0.36)');
+    shG.addColorStop(0.65, 'rgba(18,28,12,0.16)');
+    shG.addColorStop(1, 'rgba(18,28,12,0)');
+    c.fillStyle = shG;
     c.beginPath();
-    c.ellipse(p.x, p.y + 32, 27, 8, 0, 0, TAU);
+    c.ellipse(p.x, p.y + 32, 30, 9.5, 0, 0, TAU);
     c.fill();
 
     // 水路睡莲 / 屋顶花奶盆 / 陆地蓝奶盆基座托底

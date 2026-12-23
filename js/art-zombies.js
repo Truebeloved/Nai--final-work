@@ -15,10 +15,47 @@
 
   function ink(c, col, lw) {
     c.strokeStyle = col || '#23202A';
-    c.lineWidth = lw || 2.0;
+    c.lineWidth = lw ? Math.min(lw, 1.55) : 1.35;
     c.lineJoin = 'round';
     c.lineCap = 'round';
     c.stroke();
+  }
+
+  /* ---- 精致软阴影 + 五指僵尸手辅助 ---- */
+  function drawSoftShadow(c, x, y, rx, ry) {
+    var sg = c.createRadialGradient(x, y, 2, x, y, rx);
+    sg.addColorStop(0, 'rgba(10,16,10,0.38)');
+    sg.addColorStop(0.65, 'rgba(10,16,10,0.16)');
+    sg.addColorStop(1, 'rgba(10,16,10,0)');
+    c.fillStyle = sg;
+    c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill();
+  }
+
+  function drawZombieHand(c, x, y, col, rimCol) {
+    c.save();
+    c.translate(x, y);
+    c.fillStyle = col;
+    c.beginPath();
+    c.ellipse(0, 0, 4.8, 4.2, -0.15, 0, TAU);
+    c.fill();
+    ink(c, rimCol || '#2E3E24', 1.15);
+    // 弯曲僵硬手指
+    c.strokeStyle = rimCol || '#2E3E24';
+    c.lineWidth = 1.6;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(-3.2, -2.5); c.lineTo(-6.8, -1.6);
+    c.moveTo(-3.8, 0.2); c.lineTo(-7.2, 1.4);
+    c.moveTo(-2.8, 2.6); c.lineTo(-5.8, 4.2);
+    c.stroke();
+    c.strokeStyle = col;
+    c.lineWidth = 1.0;
+    c.beginPath();
+    c.moveTo(-3.2, -2.5); c.lineTo(-6.4, -1.6);
+    c.moveTo(-3.8, 0.2); c.lineTo(-6.8, 1.4);
+    c.moveTo(-2.8, 2.6); c.lineTo(-5.4, 4.0);
+    c.stroke();
+    c.restore();
   }
 
   /* ---- 精致篮球绘制（投篮车上 & 飞行弹道共用） ---- */
@@ -285,114 +322,209 @@
 
     c.rotate(lean);
 
-    // 2. 后侧手臂
+    // 2. 后侧手臂（带袖口与弯曲僵尸手）
     c.save();
     c.translate(6, -53);
     c.rotate(-0.2 + stride * 0.14 + (eating ? Math.sin(t * 12) * 0.25 : 0));
     c.fillStyle = coatBot;
-    B.roundRect(c, -26, -4.5, 28, 9, 4.5); c.fill(); ink(c, '#241D30', 1.6);
-    c.fillStyle = skinBot;
-    c.beginPath(); c.arc(-27, 0, 5.4, 0, TAU); c.fill(); ink(c, '#34462A', 1.4);
+    B.roundRect(c, -25, -4.5, 27, 9, 4.2); c.fill(); ink(c, '#241D30', 1.3);
+    c.fillStyle = '#DED8C8';
+    c.fillRect(-25.5, -3.5, 3, 7);
+    drawZombieHand(c, -28, 0, skinBot, '#2D3E24');
     c.restore();
 
-    // 3. 躯干（带立领、衣褶、破洞补丁、歪领带）
+    // 3. 躯干（带立领、衣褶立体渐变、破洞补丁、歪领带）
     var tg = c.createLinearGradient(-16, -64, 16, -22);
-    tg.addColorStop(0, coatTop); tg.addColorStop(1, coatBot);
+    tg.addColorStop(0, coatTop); tg.addColorStop(0.55, coatBot); tg.addColorStop(1, '#2D253E');
     c.fillStyle = tg;
     c.beginPath();
     c.moveTo(-14, -62);
     c.quadraticCurveTo(0, -66, 15, -62);
     c.lineTo(17, -23);
-    // 锯齿状破西装下摆
     c.lineTo(9, -27); c.lineTo(2, -22); c.lineTo(-6, -26); c.lineTo(-16, -22);
     c.closePath();
     c.fill();
-    ink(c, '#221C2C', 2.0);
-
-    // 白衬衣领口 + 歪斜红领带
-    if (!noTie) {
-      c.fillStyle = '#EAE6D8';
-      c.beginPath(); c.moveTo(-8, -63); c.lineTo(4, -63); c.lineTo(-2, -49); c.closePath(); c.fill();
-      c.fillStyle = tieCol;
-      c.beginPath(); c.moveTo(-5, -61); c.lineTo(1, -61); c.lineTo(2, -40); c.lineTo(-2, -35); c.lineTo(-6, -41); c.closePath(); c.fill();
-      ink(c, '#5E1614', 1.2);
-    }
-    // 衣袖/躯干补丁
-    c.fillStyle = 'rgba(255,255,255,0.12)';
+    // 左侧衣身柔光
+    c.fillStyle = 'rgba(255,255,255,0.08)';
+    c.beginPath();
+    c.moveTo(-14, -62); c.lineTo(-4, -64); c.lineTo(-6, -25); c.lineTo(-15, -23);
+    c.closePath(); c.fill();
+    // 西装翻领折线
+    c.strokeStyle = 'rgba(20,16,28,0.45)'; c.lineWidth = 1.2;
+    c.beginPath();
+    c.moveTo(-10, -62); c.lineTo(-6, -50); c.lineTo(-11, -46);
+    c.moveTo(6, -62); c.lineTo(3, -50); c.lineTo(8, -46);
+    c.stroke();
+    // 补丁与缝线
+    c.fillStyle = 'rgba(255,248,225,0.14)';
     B.roundRect(c, 4, -50, 8, 9, 2); c.fill();
+    c.strokeStyle = 'rgba(30,24,38,0.5)'; c.lineWidth = 0.9;
+    c.beginPath(); c.moveTo(4, -46); c.lineTo(6, -46); c.moveTo(10, -44); c.lineTo(12, -44); c.stroke();
+    // 外轮廓
+    c.beginPath();
+    c.moveTo(-14, -62);
+    c.quadraticCurveTo(0, -66, 15, -62);
+    c.lineTo(17, -23);
+    c.lineTo(9, -27); c.lineTo(2, -22); c.lineTo(-6, -26); c.lineTo(-16, -22);
+    c.closePath();
+    ink(c, '#221C2C', 1.45);
 
-    // 4. 卡通僵尸头部（不对称大小眼 + 紫眼袋 + 开合下巴）
+    // 白衬衣领口 + 立体歪斜红领带
+    if (!noTie) {
+      c.fillStyle = '#EFECE0';
+      c.beginPath(); c.moveTo(-8, -63); c.lineTo(4, -63); c.lineTo(-2, -48); c.closePath(); c.fill();
+      var tieG = c.createLinearGradient(-5, -61, 2, -35);
+      tieG.addColorStop(0, '#E24B40'); tieG.addColorStop(1, tieCol);
+      c.fillStyle = tieG;
+      c.beginPath(); c.moveTo(-5, -61); c.lineTo(1, -61); c.lineTo(2.2, -40); c.lineTo(-2, -34); c.lineTo(-6, -41); c.closePath(); c.fill();
+      ink(c, '#5E1614', 1.05);
+    }
+
+    // 4. 卡通僵尸头部（立体额纹 + 颧骨阴影 + 紫眼袋 + 不对称黄白大眼 + 鼻孔 + 啃咬下巴）
     if (!opt.hideHead) {
       c.save();
       c.translate(-2, -75);
       c.rotate(eating ? -0.1 + Math.sin(t * 14) * 0.08 : Math.sin(t * 2.4 + z.seed) * 0.04);
 
-      var hg = c.createRadialGradient(-5, -6, 3, 0, 0, 20);
-      hg.addColorStop(0, skinTop); hg.addColorStop(1, skinBot);
+      var hg = c.createRadialGradient(-6, -8, 2, 1, 2, 21);
+      hg.addColorStop(0, '#CBE0AF');
+      hg.addColorStop(0.45, skinTop);
+      hg.addColorStop(0.85, skinBot);
+      hg.addColorStop(1, '#587044');
       c.fillStyle = hg;
       c.beginPath();
-      c.ellipse(0, 0, 17, 18.5, -0.08, 0, TAU);
+      c.ellipse(0, 0, 16.8, 18.6, -0.07, 0, TAU);
       c.fill();
-      ink(c, '#2F4024', 2.0);
+      // 额头抬头纹 & 脸颊凹陷影
+      c.strokeStyle = 'rgba(48,66,36,0.45)'; c.lineWidth = 1.0;
+      c.beginPath();
+      c.moveTo(-7, -12.5); c.quadraticCurveTo(-1, -14, 5, -12);
+      c.moveTo(-5, -9.8); c.quadraticCurveTo(0, -10.8, 4, -9.5);
+      c.stroke();
+      c.fillStyle = 'rgba(54,70,40,0.25)';
+      c.beginPath(); c.ellipse(8.5, 5, 4.5, 5.5, 0.2, 0, TAU); c.fill();
+      // 轮廓
+      c.beginPath();
+      c.ellipse(0, 0, 16.8, 18.6, -0.07, 0, TAU);
+      ink(c, '#293820', 1.45);
 
       // 凌乱发丝
       if (!opt.noHair) {
-        c.strokeStyle = opt.hairCol || '#26242C'; c.lineWidth = 2.1; c.lineCap = 'round';
+        c.strokeStyle = opt.hairCol || '#26242C'; c.lineWidth = 1.65; c.lineCap = 'round';
         for (var hi = 0; hi < 4; hi++) {
           c.beginPath();
-          c.moveTo(-11 + hi * 6.5, -16);
-          c.quadraticCurveTo(-13 + hi * 6.5, -24, -15 + hi * 7, -23 - (hi % 2) * 3);
+          c.moveTo(-10 + hi * 6.2, -16.5);
+          c.quadraticCurveTo(-12.5 + hi * 6.2, -23.5, -14.5 + hi * 6.8, -22.5 - (hi % 2) * 3);
           c.stroke();
         }
       }
 
-      // 眼窝阴影
-      c.fillStyle = 'rgba(65,45,88,0.34)';
-      c.beginPath(); c.ellipse(-8.5, -3, 6.8, 7.2, 0, 0, TAU); c.ellipse(4.5, -3, 5.6, 6.2, 0, 0, TAU); c.fill();
-      // 不对称滑稽大眼睛
-      c.fillStyle = '#FFFDF4';
-      c.beginPath(); c.ellipse(-8.5, -3, 5.8, 6.4, 0, 0, TAU); c.fill(); ink(c, '#2A2A2A', 1.3);
-      c.beginPath(); c.ellipse(4.5, -3, 4.7, 5.3, 0, 0, TAU); c.fill(); ink(c, '#2A2A2A', 1.3);
+      // 深陷紫色眼窝
+      c.fillStyle = 'rgba(72,46,96,0.36)';
+      c.beginPath(); c.ellipse(-8.5, -2.6, 6.8, 7.2, 0, 0, TAU); c.ellipse(4.5, -2.6, 5.6, 6.2, 0, 0, TAU); c.fill();
+      // 不对称滑稽黄白眼球（带顶部微影）
+      var eyeG = c.createRadialGradient(-9, -4, 1, -8.5, -2, 6.5);
+      eyeG.addColorStop(0, '#FFFFF6'); eyeG.addColorStop(1, '#E6E2C4');
+      c.fillStyle = eyeG;
+      c.beginPath(); c.ellipse(-8.5, -3, 5.6, 6.2, 0, 0, TAU); c.fill(); ink(c, '#2A2A2A', 1.15);
+      c.beginPath(); c.ellipse(4.5, -3, 4.5, 5.1, 0, 0, TAU); c.fill(); ink(c, '#2A2A2A', 1.15);
 
-      var pupilCol = z.charmed ? '#FF62C0' : (z.red || z.enraged ? '#E61E1E' : '#181818');
+      var pupilCol = z.charmed ? '#FF62C0' : (z.red || z.enraged ? '#E61E1E' : '#161618');
       c.fillStyle = pupilCol;
-      c.beginPath(); c.arc(-9.8, -2.6, 2.3, 0, TAU); c.arc(3.5, -2.6, 2.1, 0, TAU); c.fill();
+      c.beginPath(); c.arc(-9.6, -2.6, 2.2, 0, TAU); c.arc(3.6, -2.6, 2.0, 0, TAU); c.fill();
       c.fillStyle = '#FFFFFF';
-      c.beginPath(); c.arc(-10.5, -3.5, 0.9, 0, TAU); c.arc(2.8, -3.5, 0.8, 0, TAU); c.fill();
+      c.beginPath(); c.arc(-10.3, -3.4, 0.85, 0, TAU); c.arc(2.9, -3.4, 0.75, 0, TAU); c.fill();
+
+      // 僵尸小鼻孔
+      c.fillStyle = '#2B3A22';
+      c.beginPath();
+      c.ellipse(-3.6, 3.2, 1.1, 1.5, -0.2, 0, TAU);
+      c.ellipse(-0.6, 3.3, 1.0, 1.4, 0.2, 0, TAU);
+      c.fill();
 
       // 暴走/愤怒粗眉
       if (z.enraged || z.red || opt.angry) {
-        c.strokeStyle = '#2B2B2B'; c.lineWidth = 2.4;
+        c.strokeStyle = '#2B2B2B'; c.lineWidth = 2.1;
         c.beginPath();
-        c.moveTo(-15, -11); c.lineTo(-4, -8);
-        c.moveTo(10, -11); c.lineTo(1, -8);
+        c.moveTo(-14.5, -10.5); c.lineTo(-4, -7.8);
+        c.moveTo(9.8, -10.5); c.lineTo(1, -7.8);
         c.stroke();
       }
 
-      // 啃咬大嘴 + 歪斜牙齿
+      // 啃咬大嘴 + 舌头 + 歪斜黄白牙齿
       var mOpen = 4.2 + (eating ? Math.abs(Math.sin(t * 14)) * 4.5 : 0.8);
-      c.fillStyle = '#581E24';
-      c.beginPath(); c.ellipse(-4, 10, 8.5, mOpen, 0, 0, TAU); c.fill();
-      ink(c, '#2E1014', 1.5);
+      c.fillStyle = '#521A22';
+      c.beginPath(); c.ellipse(-3.5, 10.5, 8.2, mOpen, 0, 0, TAU); c.fill();
+      c.fillStyle = '#9E3A42';
+      c.beginPath(); c.ellipse(-3.5, 10.5 + mOpen * 0.45, 5.2, mOpen * 0.4, 0, 0, TAU); c.fill();
+      c.beginPath(); c.ellipse(-3.5, 10.5, 8.2, mOpen, 0, 0, TAU);
+      ink(c, '#2E1014', 1.25);
       c.fillStyle = '#F6F0D4';
-      c.fillRect(-10, 6, 3.6, 3.8);
-      c.fillRect(-4, 6, 3.6, 3.5);
-      c.fillRect(1, 6, 3.2, 3.2);
+      c.fillRect(-9.5, 6.8, 3.4, 3.5);
+      c.fillRect(-3.8, 6.8, 3.4, 3.2);
+      c.fillRect(1.2, 6.8, 3.0, 2.9);
 
       c.restore();
     }
 
-    // 5. 前侧伸出抓挠手臂
+    // 5. 前侧伸出抓挠手臂（袖口 + 立体僵尸手）
     c.save();
     c.translate(-8, -53);
     c.rotate(-0.12 - stride * 0.16 + (eating ? -Math.sin(t * 12) * 0.3 : 0));
-    c.fillStyle = coatTop;
-    B.roundRect(c, -26, -5, 28, 10, 5); c.fill(); ink(c, '#221C2C', 1.7);
-    c.fillStyle = skinTop;
-    c.beginPath(); c.arc(-28, 0, 5.8, 0, TAU); c.fill(); ink(c, '#34462A', 1.5);
+    var armG = c.createLinearGradient(0, -5, 0, 5);
+    armG.addColorStop(0, coatTop); armG.addColorStop(1, coatBot);
+    c.fillStyle = armG;
+    B.roundRect(c, -25, -5, 27, 10, 4.6); c.fill(); ink(c, '#221C2C', 1.35);
+    c.fillStyle = '#EAE4D2';
+    c.fillRect(-25.5, -3.8, 3.2, 7.6);
+    drawZombieHand(c, -28.5, 0, skinTop, '#2D3E24');
     c.restore();
 
     c.restore();
+  }
+
+  /* ---- 高清 AI 手绘卡通僵尸精灵 + 动态行走/啃咬/弹跳动画 ---- */
+  function drawZombieSprite(c, img, z, t) {
+    var eating = !!z.eating;
+    var stride = Math.sin(t * (z.catapult ? 6.4 : 5.2) + z.seed);
+    var bob = eating ? Math.abs(Math.sin(t * 12 + z.seed)) * 3.0 : Math.abs(stride) * 4.2;
+    var rot = eating ? (-0.09 + Math.sin(t * 13 + z.seed) * 0.09) : (stride * 0.055);
+    var sx = eating ? (1 + Math.sin(t * 13 + z.seed) * 0.05) : (1 - Math.abs(stride) * 0.025);
+    var sy = eating ? (1 - Math.sin(t * 13 + z.seed) * 0.04) : (1 + Math.abs(stride) * 0.03);
+    var lift = 0;
+
+    if (z.catapult) {
+      var throwK = (z.throwT && z.throwT > 0) ? Math.sin(B.clamp(z.throwT / 0.45, 0, 1) * Math.PI) : 0;
+      rot = stride * 0.035 + throwK * 0.14;
+      bob = Math.abs(stride) * 2.2;
+    } else if (z.flying) {
+      lift = 24 + Math.sin(t * 3.2 + z.seed) * 5;
+      rot = Math.sin(t * 2.5 + z.seed) * 0.05;
+    } else if ((z.type === 'polevault' || z.type === 'pogo') && (z.jumps > 0 || z.vaultT > 0)) {
+      z.vaultT = z.vaultT || 0;
+      lift = z.vaultT > 0 ? Math.sin(B.clamp(z.vaultT / 0.45, 0, 1) * Math.PI) * 52 : (z.type === 'pogo' ? Math.abs(Math.sin(t * 7.2 + z.seed)) * 18 : 0);
+    }
+
+    // 地面柔和投影
+    if (!z.flying) {
+      drawSoftShadow(c, 0, 2, (z.vehicle || z.catapult) ? 44 : 27, 8.5);
+    }
+    // 蹦极绳索
+    if (z.bungee) {
+      c.strokeStyle = '#D4B475'; c.lineWidth = 3.5;
+      c.beginPath(); c.moveTo(0, -86); c.lineTo(0, -340); c.stroke();
+    }
+
+    var sz = (z.catapult || z.vehicle) ? 118 : (z.type === 'gargantuar' || z.type === 'gargantuar_red' ? 116 : 106);
+
+    c.save();
+    c.translate(0, -bob - lift);
+    c.rotate(rot);
+    c.scale(sx, sy);
+    c.drawImage(img, -sz / 2, -sz + 8, sz, sz);
+    c.restore();
+
+    drawZombieStatusFx(c, z, t);
   }
 
   /* ---- 经典 33 种僵尸总绘制 ---- */
@@ -404,12 +536,26 @@
     c.save();
     c.translate(z.x, baseY);
 
-    if (z.small) c.scale(0.66, 0.66);
-    else if (z.big) c.scale(1.48, 1.48);
+    if (z.small) c.scale(0.68, 0.68);
+    else if (z.big) c.scale(1.42, 1.42);
     if (z.charmed) c.scale(-1, 1);
 
-    // 1. 僵王博士机甲
+    // 1. 僵王博士机甲（优先高清手绘精灵）
     if (z.type === 'zomboss') {
+      var zbImg = global.NLSprites && global.NLSprites.getZombie('zomboss');
+      if (zbImg) {
+        if (z.dying) {
+          c.rotate(B.clamp(z.dyingT, 0, 0.7) * 1.6);
+          c.globalAlpha = Math.max(0, 1 - z.dyingT / 0.7);
+        }
+        c.fillStyle = 'rgba(0,0,0,0.28)';
+        c.beginPath(); c.ellipse(0, 4, 48, 12, 0, 0, TAU); c.fill();
+        var zbBob = Math.sin(t * 3) * 3;
+        c.drawImage(zbImg, -68, -132 + zbBob, 136, 136);
+        drawZombieStatusFx(c, z, t);
+        c.restore();
+        return;
+      }
       drawZombossMech(z, t);
       c.restore();
       return;
@@ -419,6 +565,16 @@
     if (z.dying) {
       c.rotate(B.clamp(z.dyingT, 0, 0.7) * 1.9);
       c.globalAlpha = Math.max(0, 1 - z.dyingT / 0.7);
+    }
+
+    // 2.5 挖掘中保持地下土堆，其余僵尸优先使用高清 AI 手绘透明精灵！
+    if (!z.digging) {
+      var zImg = global.NLSprites && global.NLSprites.getZombie(z.type);
+      if (zImg) {
+        drawZombieSprite(c, zImg, z, t);
+        c.restore();
+        return;
+      }
     }
 
     // 3. 投篮僵尸（中分头 + 背带裤 + 鸡你太美篮球车！）
@@ -737,6 +893,35 @@
       c.globalAlpha = Math.max(0, 1 - z.dyingT / 0.7);
     }
 
+    // 优先使用高清 AI 手绘 BOSS 精灵
+    var bossKey = z.type === 'vaseboss' ? 'vaseboss' : (z.type === 'zomboss' ? 'zomboss' : 'boss');
+    var bossImg = global.NLSprites && global.NLSprites.getZombie(bossKey);
+    if (bossImg) {
+      var bBob = Math.sin(t * 2.8 + (z.seed || 0)) * 2.5;
+      var actTilt = z.action === 'smash' ? -0.14 : (z.action === 'summon' ? Math.sin(t * 12) * 0.06 : Math.sin(t * 2.2) * 0.03);
+      c.save();
+      c.translate(0, bBob);
+      c.rotate(actTilt);
+      c.drawImage(bossImg, -68, -134, 136, 136);
+      c.restore();
+      if (z.phase === 2) {
+        c.fillStyle = 'rgba(255,55,55,' + (0.12 + Math.sin(t * 6) * 0.06) + ')';
+        c.beginPath(); c.ellipse(0, -68, 52, 70, 0, 0, TAU); c.fill();
+      }
+      if (z.vaseShield > 0) {
+        var pulseS = 1 + Math.sin(t * 6) * 0.03;
+        c.strokeStyle = 'rgba(130,224,255,0.92)'; c.lineWidth = 3.5;
+        c.fillStyle = 'rgba(100,200,255,0.16)';
+        c.beginPath(); c.ellipse(0, -64, 56 * pulseS, 68 * pulseS, 0, 0, TAU); c.fill(); c.stroke();
+      }
+      if (z.hitFlash > 0) {
+        c.fillStyle = 'rgba(255,255,255,' + (z.hitFlash / 0.1 * 0.32) + ')';
+        c.beginPath(); c.ellipse(0, -68, 42, 64, 0, 0, TAU); c.fill();
+      }
+      c.restore();
+      return;
+    }
+
     if (z.type === 'vaseboss') {
       // 罐中王：雕刻古陶巨罐 + 皇冠僵尸王
       var pg = c.createLinearGradient(-42, 0, 42, 0);
@@ -856,9 +1041,20 @@
     c.restore();
   }
 
-  /* ---- 主菜单右侧卡通僵尸半身像 ---- */
+  /* ---- 主菜单右侧招牌角色（优先展示高清中分背带裤投篮僵尸，幽默拉满！） ---- */
   function drawZombieHead(t) {
     var c = B.ctx;
+    var catImg = global.NLSprites && global.NLSprites.getZombie('catapult');
+    if (catImg) {
+      t = t || 0;
+      var groove = Math.sin(t * 5.2);
+      c.save();
+      c.translate(0, 6 + Math.abs(groove) * -3);
+      c.rotate(groove * 0.04);
+      c.drawImage(catImg, -62, -62, 124, 124);
+      c.restore();
+      return;
+    }
     c.save();
     c.translate(0, 48);
     drawCartoonZombieRig({ eating: false, seed: 0.7 }, t || 0, { hideLower: true });
