@@ -463,7 +463,7 @@ function relicFxTag(fx) {
 /* ---- 传说藏品（高阶品类）：随资源与进度动态成长 ---- */
 (function buildLegendRelics() {
   var L = {
-    legendGinCup:         { name: '金酒之杯',   icon: '🍸', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，全植物攻速 +1%（最多 +60%）' },
+    legendGinCup:         { name: '金酒之杯',   icon: '🍸', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，全植物攻速 +1%（无上限）' },
     legendRichBullet:     { name: '富豪弹头',   icon: '💎', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，所有伤害 +1%（最多 +100%）' },
     legendGoldHourglass:  { name: '黄金日晷',   icon: '⏲️', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，卡片冷却时间 -1%（最多 -70%）' },
     legendLuckyCoin:      { name: '幸运金币',   icon: '🪙', rarity: 'legend', tag: '正面', desc: '每持有 10 奶币，奶豆暴击概率 +1%（最多 +50%）' },
@@ -1460,7 +1460,8 @@ function computeRelicStats() {
   var lScore = run.score || 0;
   var lKills = run.totalKills || 0;
   var lCards = run.cards ? run.cards.length : 0;
-  if (hasRelic('legendGinCup'))          rc.fireRateMul *= 1 - Math.min(0.6, Math.floor(lCoins / 10) * 0.01);
+  if (hasRelic('legendGinCup'))
+    rc.fireRateMul *= Math.max(0.05, 1 - Math.floor(lCoins / 10) * 0.01);
   if (hasRelic('legendRichBullet'))      rc.dmgMul *= 1 + Math.min(1.0, Math.floor(lCoins / 10) * 0.01);
   if (hasRelic('legendGoldHourglass'))   rc.cdMul *= 1 - Math.min(0.7, Math.floor(lCoins / 10) * 0.01);
   if (hasRelic('legendLuckyCoin'))       rc.critChance += Math.min(0.5, Math.floor(lCoins / 10) * 0.01);
@@ -2114,6 +2115,10 @@ function buildRogueVases(layer) {
   for (var r = 0; r < ROWS; r++) if (M.water.indexOf(r) < 0) landRows.push(r);
   var deck = (run && run.cards && run.cards.length) ? run.cards.slice() : CLASSIC_DEFAULT_DECK.slice();
   var allPool = plantPoolForMap(M);
+  // 无水路地图：罐中不出水生植物与奶盆（参考原版砸罐：白天/黑夜/屋顶）
+  if (!M.water || !M.water.length) {
+    allPool = allPool.filter(function (k) { return k !== 'waterpot' && !(PLANTS[k] && PLANTS[k].aquatic); });
+  }
   var landDeck = [];
   for (var di = 0; di < deck.length; di++) {
     if (allPool.indexOf(deck[di]) >= 0) landDeck.push(deck[di]);
@@ -3242,7 +3247,7 @@ function newGame(mode) {
     vaseRogue: false, bowlBattle: false, conveyorBattle: false,
     vaseBelt: false, vaseQueue: [],
     bowl: null, bowlSel: -1, conveyor: null,
-    graves: [],
+    graves: [], craters: [],
     classic: { mapKey: M.key, map: M, water: M.water.slice(), night: M.night, fog: M.fog, roof: M.roof }
   };
   // 夜晚关卡生成墓碑（墓碑吞奶者可清除）
@@ -3251,6 +3256,14 @@ function newGame(mode) {
     for (var gi = 0; gi < gpos.length; gi++) {
       if (M.water.indexOf(gpos[gi][1]) >= 0) continue;
       state.graves.push({ row: gpos[gi][1], col: gpos[gi][0], x: cellX(gpos[gi][0]), y: cellY(gpos[gi][1]) });
+    }
+  }
+  // 屋顶关：开局预置前三列花盆（参考原版屋顶关）
+  if (M.roof && (mode === 'adventure' || mode === 'boss' || mode === 'vase')) {
+    for (var rpc = 0; rpc < 3 && rpc < COLS; rpc++) {
+      for (var rpr = 0; rpr < ROWS; rpr++) {
+        if (M.water.indexOf(rpr) < 0) createPlant('flowerpot', rpc, rpr);
+      }
     }
   }
   for (var r = 0; r < ROWS; r++) {
@@ -3511,6 +3524,15 @@ function tryPlant(col, row, key) {
       return;
     }
   }
+  // 弹坑：毁灭菇炸出的坑，本场战斗内无法种植
+  for (var crt = 0; crt < state.craters.length; crt++) {
+    if (state.craters[crt].col === col && state.craters[crt].row === row) {
+      sfx('deny');
+      addFloat(cellX(col), cellY(row) - 30, '弹坑还没长好，不能种植！', '#BFE8FF');
+      return;
+    }
+  }
+  var baseKind = null;
   var cls = !!def.cls;
   if (cls) {
     var water = isWaterCell(col, row);
@@ -3531,6 +3553,15 @@ function tryPlant(col, row, key) {
       sfx('deny');
       addFloat(cellX(col), cellY(row) - 30, key === 'waterpot' ? '这里已经有一个奶盆了！' : '奶盆上只能种水生植物！', '#BFE8FF');
       return;
+    }
+    // 南瓜头：必须套在已有植物上（参考原版：空地/裸基座不可套）
+    if (key === 'pumpkin') {
+      var pIsBase = existing && (existing.type === 'lilypad' || existing.type === 'waterpot' || existing.type === 'flowerpot');
+      if (!existing || pIsBase) {
+        sfx('deny');
+        addFloat(cellX(col), cellY(row) - 30, '南瓜头要套在植物上！', '#BFE8FF');
+        return;
+      }
     }
     // 奶瓜头：可以套在已有植物上
     if (key === 'pumpkin' && existing && existing.type !== 'pumpkin' && !existing.pumpkinHp) {
@@ -3573,6 +3604,7 @@ function tryPlant(col, row, key) {
       return;
     }
     if (existing && (existing.type === 'lilypad' || existing.type === 'waterpot' || existing.type === 'flowerpot') && key !== existing.type) {
+      baseKind = existing.type;   // 记住基座：铲掉植物时还原（参考原版）
       existing.dead = true;
       existing = null;
     }
@@ -3590,6 +3622,7 @@ function tryPlant(col, row, key) {
   }
   var p = createPlant(plantKey, col, row);
   if (cls && isWaterCell(col, row)) p.onWater = true;
+  if (baseKind) p.base = baseKind;
   spendCard(card, def);
   state.selected = null;
   sfx('plant');
@@ -3604,6 +3637,11 @@ function shovelAt(col, row) {
       spawnParticles(p.x, p.y, 8, '#C9B07A', 80, 220);
       sfx('shovel');
       state.selected = null;
+      // 基座（睡奶/奶盆/花奶盆）保留在场上——参考原版：铲子只铲走植物
+      if (p.base && PLANTS[p.base]) {
+        createPlant(p.base, col, row);
+        addFloat(p.x, p.y - 34, PLANTS[p.base].name + ' 留下了', '#D8F4FF');
+      }
       return true;
     }
   }
@@ -3839,6 +3877,10 @@ function buildVases() {
   for (var r = 0; r < ROWS; r++) if (M.water.indexOf(r) < 0) landRows.push(r);
   var deck = (classicDeck && classicDeck.length) ? classicDeck.slice() : CLASSIC_DEFAULT_DECK.slice();
   var allPool = plantPoolForMap(M);
+  // 无水路地图：罐中不出水生植物与奶盆（参考原版砸罐：白天/黑夜/屋顶）
+  if (!M.water || !M.water.length) {
+    allPool = allPool.filter(function (k) { return k !== 'waterpot' && !(PLANTS[k] && PLANTS[k].aquatic); });
+  }
   var landDeck = [];
   for (var di = 0; di < deck.length; di++) {
     if (allPool.indexOf(deck[di]) >= 0) landDeck.push(deck[di]);
@@ -3867,8 +3909,8 @@ function buildVases() {
   // 前两列保底：每行 2 株卡组植物
   for (var i1 = 0; i1 < nRows; i1++) {
     var rr = landRows[i1];
-    vases.push({ row: rr, col: 2, x: cellX(2), y: cellY(rr), hp: 400, maxHp: 400, hurt: 0, content: { kind: 'plant', value: basePool[i1 % basePool.length] } });
-    vases.push({ row: rr, col: 3, x: cellX(3), y: cellY(rr), hp: 400, maxHp: 400, hurt: 0, content: { kind: 'plant', value: col3Pool[i1 % col3Pool.length] } });
+    vases.push({ row: rr, col: (M.roof ? 3 : 2), x: cellX(M.roof ? 3 : 2), y: cellY(rr), hp: 400, maxHp: 400, hurt: 0, content: { kind: 'plant', value: basePool[i1 % basePool.length] } });
+    vases.push({ row: rr, col: (M.roof ? 4 : 3), x: cellX(M.roof ? 4 : 3), y: cellY(rr), hp: 400, maxHp: 400, hurt: 0, content: { kind: 'plant', value: col3Pool[i1 % col3Pool.length] } });
   }
   // 其余列：与传送带同一套植物池/权重（含卡组外植物、奶盆）+ 僵尸随机混放
   var extraCells = (colsCount - 2) * nRows;
@@ -3877,8 +3919,9 @@ function buildVases() {
   for (var pj = 0; pj < extraCells - zCount; pj++) contents.push({ kind: 'plant', value: pickPoolPlant(allPool, deck, M) });
   for (var zi2 = 0; zi2 < zCount; zi2++) contents.push({ kind: 'zombie', value: zomPool[zi2 % zomPool.length] });
   shuffle(contents);
-  var k = 0;
-  for (var c = 4; c < 2 + colsCount; c++) {
+var k = 0;
+  var cStart = M.roof ? 5 : 4, cEnd = M.roof ? Math.min(3 + colsCount, COLS) : 2 + colsCount;
+  for (var c = cStart; c < cEnd; c++) {
     for (var j2 = 0; j2 < nRows; j2++) {
       var rr2 = landRows[j2];
       vases.push({ row: rr2, col: c, x: cellX(c), y: cellY(rr2), hp: 400, maxHp: 400, hurt: 0, content: contents[k % contents.length] });
@@ -8307,6 +8350,52 @@ function render() {
     }
   }
 
+  // 弹坑（毁灭菇：本场战斗内无法种植）
+  if (state.craters && state.craters.length) {
+    for (var cd = 0; cd < state.craters.length; cd++) {
+      var cr0 = state.craters[cd];
+      ctx.save();
+      ctx.translate(cr0.x, cr0.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.beginPath(); ctx.ellipse(0, 30, 34, 10, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#241E2A';
+      ctx.beginPath(); ctx.ellipse(0, 12, 30, 21, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#38304A';
+      ctx.beginPath(); ctx.ellipse(-4, 6, 20, 13, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  }
+  // 悬停提示：所指植物显示名字（缓解「看不出是什么植物」）
+  if (state.hover && state.status === 'playing') {
+    var hc2 = Math.floor((state.hover.x - GRID_X) / CELL_W);
+    var hr2 = Math.floor((state.hover.y - GRID_Y) / CELL_H);
+    if (hc2 >= 0 && hc2 < COLS && hr2 >= 0 && hr2 < ROWS) {
+      for (var hp2 = 0; hp2 < state.plants.length; hp2++) {
+        var hpl = state.plants[hp2];
+        if (hpl.col === hc2 && hpl.row === hr2 && !hpl.dead) {
+          var hdef = PVZ_PLANTS[hpl.type] || PLANTS[hpl.type];
+          if (hdef && hdef.name) {
+            ctx.font = 'bold 14px ' + FONT;
+            var hw2 = ctx.measureText(hdef.name).width + 18;
+            var hx2 = Math.max(6, Math.min(W - hw2 - 6, state.hover.x - hw2 / 2));
+            var hy2 = Math.max(6, state.hover.y - 48);
+            roundRect(ctx, hx2, hy2, hw2, 24, 6);
+            ctx.fillStyle = 'rgba(18,26,12,0.92)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,226,122,0.7)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = '#FFE9A8';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(hdef.name, hx2 + hw2 / 2, hy2 + 12);
+            ctx.textAlign = 'left';
+          }
+          break;
+        }
+      }
+    }
+  }
   // 脑子（我是僵尸）
   if (state.mode === 'izombie' && state.iz) {
     for (var br = 0; br < state.iz.brains.length; br++) {
@@ -9481,7 +9570,7 @@ function classicUpdatePlant(p, def, dt, st) {
       var bRad = (st.rc && st.rc.bombRadius) || 0;
       if (def.bombMode === 'cherry') explodeAt(p.x, p.y, 170 + bRad, Math.max(0, p.row - 1), Math.min(ROWS - 1, p.row + 1), 1800, '#FF5A3C');
       else if (def.bombMode === 'jalapeno') explodeAt(p.x, p.y, 3000, p.row, p.row, 1800, '#FF7A2A');
-      else if (def.bombMode === 'doom') explodeAt(p.x, p.y, 300 + bRad, Math.max(0, p.row - 2), Math.min(ROWS - 1, p.row + 2), 1800, '#7A4AD8');
+      else if (def.bombMode === 'doom') { explodeAt(p.x, p.y, 300 + bRad, Math.max(0, p.row - 2), Math.min(ROWS - 1, p.row + 2), 1800, '#7A4AD8'); if (st.craters) st.craters.push({ col: p.col, row: p.row, x: cellX(p.col), y: cellY(p.row) }); }
       else if (def.bombMode === 'freeze') {
         for (var fz2 = 0; fz2 < st.zombies.length; fz2++) {
           var zfr = st.zombies[fz2];
@@ -10166,6 +10255,8 @@ function drawClassicPlantEntity(p, t) {
     cEllipse(p.x, p.y + 26, 36, 11, '#3E9A4A');
     cEllipse(p.x, p.y + 25, 27, 7, '#55B85A');
   }
+  if (p.base === 'flowerpot') { cEllipse(p.x, p.y + 27, 34, 10, '#B06A3A'); cEllipse(p.x, p.y + 26, 25, 7, '#C9884E'); }
+  if (p.base === 'waterpot') { cEllipse(p.x, p.y + 27, 34, 10, '#3A7AB0'); cEllipse(p.x, p.y + 26, 25, 7, '#5A9AD0'); }
   ctx.save();
   ctx.translate(p.x, p.y + 2);
   if (p.hurt > 0) ctx.translate(rand(-2, 2), rand(-2, 2));
@@ -10595,7 +10686,7 @@ var CS_CLEAR = { x: 826, y: 548, w: 144, h: 50 };
 
 function openClassicSetup(mode) {
   mode = mode || 'adventure';
-  state.cs = { mode: mode, map: classicMap || 'day', deck: (classicDeck || CLASSIC_DEFAULT_DECK).slice() };
+  state.cs = { mode: mode, map: (mode === 'vase' && ['day', 'night', 'roof'].indexOf(classicMap || 'day') < 0) ? 'day' : (classicMap || 'day'), deck: (classicDeck || CLASSIC_DEFAULT_DECK).slice() };
   state.status = 'classic_setup';
   state.hover = null;
   state.selected = null;
@@ -10615,6 +10706,8 @@ var SETUP_MODE_TITLES = {
 
 function drawClassicSetup() {
   var cs = state.cs;
+  // 砸罐模式只有白天/黑夜/屋顶（参考原版：无水路关卡）
+  var mapOrder = (cs.mode === 'vase') ? ['day', 'night', 'roof'] : CLASSIC_MAP_ORDER;
   // 背景
   var bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#213616');
@@ -10632,8 +10725,8 @@ function drawClassicSetup() {
   ctx.fillText('选 1~10 种植物（可不选满）· 50 种植物 · 33 种僵尸 · 6 张地图', 350, 28);
 
   // 地图卡片
-  for (var i = 0; i < CLASSIC_MAP_ORDER.length; i++) {
-    var mk = CLASSIC_MAP_ORDER[i];
+  for (var i = 0; i < mapOrder.length; i++) {
+    var mk = mapOrder[i];
     var M = CLASSIC_MAPS[mk];
     var mx = CS_MAP_X0 + i * CS_MAP_STEP;
     var sel = cs.map === mk;
@@ -10753,10 +10846,11 @@ function drawBtnRect(r, text, primary) {
 
 function handleClassicSetupDown(x, y) {
   var cs = state.cs;
-  for (var i = 0; i < CLASSIC_MAP_ORDER.length; i++) {
+  var mapOrder = (cs.mode === 'vase') ? ['day', 'night', 'roof'] : CLASSIC_MAP_ORDER;
+  for (var i = 0; i < mapOrder.length; i++) {
     var mx = CS_MAP_X0 + i * CS_MAP_STEP;
     if (inRect(x, y, { x: mx, y: CS_MAP_Y, w: CS_MAP_W, h: CS_MAP_H })) {
-      cs.map = CLASSIC_MAP_ORDER[i];
+      cs.map = mapOrder[i];
       sfx('hit');
       return;
     }
