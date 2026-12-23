@@ -6,12 +6,18 @@
 (function (global) {
   'use strict';
 
-  // 已就绪的离线高清资源清单（新增 PNG/JPG 精灵后只需在此登记 key）
+  // 已就绪的离线高清资源清单（49 株奶龙植物 + 2 只标杆僵尸 + 6 张手绘地图 + 3D 标志奶龙，零控制台 404）
   var READY_PLANTS = {
-    peashooter: 1,
-    repeater: 1,
-    cattail: 1,
-    sunshroom: 1
+    peashooter: 1, sunflower: 1, cherrybomb: 1, wallnut: 1, potatomine: 1,
+    snowpea: 1, chomper: 1, repeater: 1, puffshroom: 1, sunshroom: 1,
+    fumeshroom: 1, gravebuster: 1, hypnoshroom: 1, scaredyshroom: 1, iceshroom: 1,
+    doomshroom: 1, lilypad: 1, squash: 1, threepeater: 1, tanglekelp: 1,
+    jalapeno: 1, spikeweed: 1, torchwood: 1, tallnut: 1, seashroom: 1,
+    plantern: 1, cactus: 1, blover: 1, splitpea: 1, starfruit: 1,
+    pumpkin: 1, magnetshroom: 1, cabbagepult: 1, flowerpot: 1, kernelpult: 1,
+    coffeebean: 1, garlic: 1, umbrellaleaf: 1, marigold: 1, melonpult: 1,
+    gatlingpea: 1, twinsunflower: 1, gloomshroom: 1, cattail: 1, wintermelon: 1,
+    goldmagnet: 1, spikerock: 1, cobcannon: 1, imitater: 1
   };
   var READY_ZOMBIES = {
     catapult: 1,

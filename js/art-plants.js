@@ -786,52 +786,179 @@
     drawNailongRig(opt || {}, t || 0);
   }
 
-  /* ---- 高清 AI 手绘奶龙植物精灵 + 弹性动画合成渲染 ---- */
+  /* ---- 高清 AI 手绘奶龙植物精灵 + 丰富分型动态特效与弹性动画合成 ---- */
   function drawPlantSprite(img, key, t, P, seed, rec, hpRatio, sleep) {
     var c = B.ctx;
     // 未装填的土豆奶：先展示埋土闪烁状态，武装后再弹出高清奶龙立绘
     if (key === 'potatomine' && P.armed === false) return false;
 
-    var breath = Math.sin(t * 2.9 + seed);
-    var sx = 1 - breath * 0.03 + rec * 0.12;
-    var sy = 1 + breath * 0.036 - rec * 0.085;
-    var tilt = Math.sin(t * 2.1 + seed) * 0.024 - rec * 0.095;
+    var onField = P.x !== undefined;
+    var isSun = (key === 'sunflower' || key === 'twinsunflower' || key === 'marigold' || key === 'sunshroom');
+    var isWater = (key === 'lilypad' || key === 'tanglekelp' || key === 'seashroom' || key === 'cattail');
+    var isLobber = (key === 'cabbagepult' || key === 'kernelpult' || key === 'melonpult' || key === 'wintermelon');
+    var isIce = (key === 'snowpea' || key === 'wintermelon' || key === 'iceshroom');
+    var isBomb = (key === 'cherrybomb' || key === 'jalapeno' || key === 'doomshroom');
+    var isSpike = (key === 'spikeweed' || key === 'spikerock');
+    var isShooter = (key === 'peashooter' || key === 'repeater' || key === 'snowpea' || key === 'gatlingpea' ||
+      key === 'puffshroom' || key === 'seashroom' || key === 'fumeshroom' || key === 'gloomshroom' ||
+      key === 'threepeater' || key === 'splitpea' || key === 'cactus' || key === 'cattail' || key === 'cobcannon');
+
+    // 基础弹性呼吸节奏
+    var breathRate = isSun ? 3.2 : (isWater ? 2.4 : (key === 'coffeebean' ? 6.5 : 2.9));
+    var breath = Math.sin(t * breathRate + seed);
+    var sx = 1 - breath * 0.032 + rec * (isLobber ? 0.07 : 0.13);
+    var sy = 1 + breath * 0.038 + rec * (isLobber ? 0.08 : -0.09);
+    var tilt = Math.sin(t * (isSun ? 2.6 : 2.1) + seed) * (isSun ? 0.055 : (isWater ? 0.042 : 0.025));
     var yShift = 0;
+    var xShift = 0;
 
-    // 专属状态动画形变
+    if (rec > 0) {
+      if (isLobber) {
+        // 投手系：前甩抛射仰俯弹性
+        tilt += rec * 0.22;
+        yShift -= rec * 5.0;
+      } else {
+        // 射手系：清脆后坐力后仰弹回
+        tilt -= rec * 0.11;
+        xShift -= rec * 4.2;
+      }
+    }
+
+    // 专属生态运动状态
+    if (isWater) {
+      yShift += Math.sin(t * 2.5 + seed) * 2.8;
+    } else if (key === 'coffeebean') {
+      yShift += -5 + Math.sin(t * 7.2 + seed) * 3.8;
+      tilt = Math.sin(t * 5.5 + seed) * 0.09;
+    } else if (key === 'blover') {
+      tilt = Math.sin(t * 8.5 + seed) * 0.06;
+      yShift -= Math.abs(Math.sin(t * 5 + seed)) * 2.5;
+    } else if (key === 'starfruit') {
+      yShift += Math.sin(t * 3.8 + seed) * 2.2;
+      tilt = Math.sin(t * 3.0 + seed) * 0.05;
+    } else if (key === 'squash') {
+      // 窝奶蓄力微颤
+      sx *= 1 + Math.sin(t * 7 + seed) * 0.025;
+      sy *= 1 - Math.sin(t * 7 + seed) * 0.025;
+    } else if (isSpike) {
+      sx = 1 + breath * 0.018;
+      sy = 1 - breath * 0.018;
+      tilt = 0;
+    }
+
     if (key === 'scaredyshroom' && P.hiding) {
-      sy *= 0.65; sx *= 1.14; tilt = Math.sin(t * 26) * 0.04;
+      sy *= 0.64; sx *= 1.16; tilt = Math.sin(t * 28) * 0.05;
     } else if (key === 'chomper' && P.chew > 0) {
-      var ch = Math.sin(t * 10);
-      sx *= 1 + ch * 0.09; sy *= 1 - ch * 0.06;
-    } else if ((key === 'cherrybomb' || key === 'jalapeno' || key === 'doomshroom') && P.fuse !== undefined && P.fuse < 1) {
-      var sw = 1 + (1 - P.fuse) * 0.28 + Math.sin(t * 24) * 0.05;
+      var ch = Math.sin(t * 10.5);
+      sx *= 1 + ch * 0.10; sy *= 1 - ch * 0.075;
+      tilt = Math.sin(t * 5.2) * 0.06;
+    } else if (isBomb && P.fuse !== undefined && P.fuse < 1) {
+      var urgency = 1 - B.clamp(P.fuse, 0, 1);
+      var sw = 1 + urgency * 0.30 + Math.sin(t * 28) * 0.06;
       sx *= sw; sy *= sw;
+      xShift += Math.sin(t * 48) * urgency * 3.2;
     } else if (key === 'umbrellaleaf' && P.pop > 0) {
-      yShift = -Math.sin(Math.min(1, P.pop / 0.4) * Math.PI) * 11;
-      sx *= 1.08; sy *= 1.08;
+      yShift -= Math.sin(Math.min(1, P.pop / 0.4) * Math.PI) * 14;
+      sx *= 1.12; sy *= 1.12;
     } else if (key === 'sunshroom' && P.grown === false) {
-      sx *= 0.8; sy *= 0.8;
+      sx *= 0.78; sy *= 0.78;
     } else if (sleep) {
-      sx *= 1.04; sy *= 0.9; tilt = 0.05 * Math.sin(t * 1.4 + seed);
+      sx *= 1.05; sy *= 0.88; tilt = 0.055 * Math.sin(t * 1.4 + seed);
     }
 
-    // 产阳光/激活时的暖金光晕
-    if (P.pop > 0 && (key === 'sunflower' || key === 'twinsunflower' || key === 'marigold' || key === 'sunshroom' || key === 'plantern')) {
-      c.save();
-      var gg = c.createRadialGradient(0, -6, 6, 0, -6, 42 + (0.5 - P.pop) * 40);
-      gg.addColorStop(0, 'rgba(255,244,140,' + B.clamp(P.pop * 0.95, 0, 0.5) + ')');
-      gg.addColorStop(1, 'rgba(255,220,90,0)');
-      c.fillStyle = gg;
-      c.beginPath(); c.arc(0, -6, 48, 0, TAU); c.fill();
-      c.restore();
+    // 1. 底层场景环境光环与水波纹（仅战场实体渲染，保证卡片图标干净）
+    if (onField) {
+      // 水生植物扩散水波纹
+      if (isWater) {
+        c.save();
+        var rp = (t * 0.75 + seed) % 1;
+        c.strokeStyle = 'rgba(210,248,255,' + ((1 - rp) * 0.48).toFixed(2) + ')';
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.ellipse(0, 30, 18 + rp * 24, 5 + rp * 7, 0, 0, TAU);
+        c.stroke();
+        c.restore();
+      }
+      // 太阳系 / 路灯花 / 火炬树桩常驻暖光晕
+      if (key === 'plantern' || key === 'torchwood' || (isSun && !sleep)) {
+        c.save();
+        var pulse = 0.5 + 0.5 * Math.sin(t * (key === 'torchwood' ? 9.5 : 3.2) + seed);
+        var popBoost = (P.pop && P.pop > 0) ? B.clamp(P.pop * 1.1, 0, 0.48) : 0;
+        var rad = (key === 'plantern' ? 60 : (key === 'torchwood' ? 50 : 42)) + pulse * 7 + popBoost * 24;
+        var alpha0 = (key === 'plantern' ? 0.34 : (key === 'torchwood' ? 0.32 : 0.16)) + pulse * 0.08 + popBoost;
+        var gg = c.createRadialGradient(0, -10, 4, 0, -10, rad);
+        if (key === 'torchwood') {
+          gg.addColorStop(0, 'rgba(255,190,65,' + alpha0.toFixed(2) + ')');
+          gg.addColorStop(0.55, 'rgba(255,105,25,' + (alpha0 * 0.48).toFixed(2) + ')');
+          gg.addColorStop(1, 'rgba(255,80,10,0)');
+        } else {
+          gg.addColorStop(0, 'rgba(255,246,155,' + alpha0.toFixed(2) + ')');
+          gg.addColorStop(0.6, 'rgba(255,220,95,' + (alpha0 * 0.35).toFixed(2) + ')');
+          gg.addColorStop(1, 'rgba(255,215,80,0)');
+        }
+        c.fillStyle = gg;
+        c.beginPath(); c.arc(0, -10, rad, 0, TAU); c.fill();
+        c.restore();
+      }
+      // 磁力菇 / 吸金磁脉冲磁场圈
+      if ((key === 'magnetshroom' || key === 'goldmagnet') && !sleep) {
+        c.save();
+        var mp = (t * 0.9 + seed) % 1;
+        c.strokeStyle = key === 'goldmagnet'
+          ? ('rgba(255,224,90,' + ((1 - mp) * 0.52).toFixed(2) + ')')
+          : ('rgba(120,220,255,' + ((1 - mp) * 0.48).toFixed(2) + ')');
+        c.lineWidth = 2.0;
+        c.beginPath(); c.arc(0, -18, 12 + mp * 34, 0, TAU); c.stroke();
+        c.restore();
+      }
+      // 魅惑菇迷幻紫粉光环
+      if (key === 'hypnoshroom' && !sleep) {
+        c.save();
+        var hp2 = (t * 0.8 + seed) % 1;
+        c.strokeStyle = 'rgba(245,130,255,' + ((1 - hp2) * 0.45).toFixed(2) + ')';
+        c.lineWidth = 1.8;
+        c.beginPath(); c.arc(0, -10, 14 + hp2 * 26, 0, TAU); c.stroke();
+        c.restore();
+      }
+      // 爆破植物引信蓄能红圈
+      if (isBomb && P.fuse !== undefined && P.fuse < 1) {
+        c.save();
+        var bp = 1 - B.clamp(P.fuse, 0, 1);
+        var bg = c.createRadialGradient(0, -4, 4, 0, -4, 34 + bp * 26);
+        bg.addColorStop(0, 'rgba(255,80,30,' + (0.28 + bp * 0.32).toFixed(2) + ')');
+        bg.addColorStop(1, 'rgba(255,40,10,0)');
+        c.fillStyle = bg;
+        c.beginPath(); c.arc(0, -4, 34 + bp * 26, 0, TAU); c.fill();
+        c.restore();
+      }
+      // 叶子保护奶弹反护盾波
+      if (key === 'umbrellaleaf' && P.pop > 0) {
+        c.save();
+        var up = 1 - B.clamp(P.pop / 0.4, 0, 1);
+        c.strokeStyle = 'rgba(130,255,140,' + ((1 - up) * 0.72).toFixed(2) + ')';
+        c.lineWidth = 3;
+        c.beginPath(); c.arc(0, -10, 22 + up * 42, 0, TAU); c.stroke();
+        c.restore();
+      }
+      // 模仿者幻影微光
+      if (key === 'imitater') {
+        c.save();
+        var ig = c.createRadialGradient(0, -8, 6, 0, -8, 40);
+        ig.addColorStop(0, 'rgba(220,210,255,' + (0.18 + 0.1 * Math.sin(t * 5)).toFixed(2) + ')');
+        ig.addColorStop(1, 'rgba(190,175,255,0)');
+        c.fillStyle = ig;
+        c.beginPath(); c.arc(0, -8, 40, 0, TAU); c.fill();
+        c.restore();
+      }
     }
 
-    var sz = (key === 'tallnut' || key === 'cobcannon' || key === 'threepeater' || key === 'umbrellaleaf') ? 96 :
-             ((key === 'puffshroom' || key === 'seashroom' || key === 'coffeebean') ? 74 : 88);
+    // 2. 绘制高清奶龙精灵主体（带精准尺寸分级与弹性形变）
+    var sz = (key === 'tallnut' || key === 'cobcannon' || key === 'threepeater' || key === 'umbrellaleaf' || key === 'pumpkin') ? 96 :
+             ((key === 'puffshroom' || key === 'seashroom' || key === 'coffeebean' || key === 'lilypad') ? 76 :
+             (isSpike ? 84 : 88));
 
     c.save();
-    c.translate(-rec * 3.5, 36 + yShift);
+    c.translate(xShift, 36 + yShift);
     c.rotate(tilt);
     c.scale(sx, sy);
     c.translate(0, -36);
@@ -839,8 +966,27 @@
     c.drawImage(img, -sz / 2, 36 - sz, sz, sz);
     c.globalAlpha = 1;
 
-    // 防御植物损伤裂纹 & 汗珠叠加
-    if ((key === 'wallnut' || key === 'tallnut' || key === 'garlic') && hpRatio < 0.68) {
+    // 3. 叠加前景动态特效（炮口开火闪光 / 冰晶雪花 / 火焰火星 / 阳光星芒 / 损伤裂纹）
+    // 射手炮口发射火花（极强打击反馈！）
+    if (onField && isShooter && rec > 0.16) {
+      c.save();
+      var fx = key === 'cobcannon' ? 32 : (key === 'gatlingpea' ? 34 : 28);
+      var fy = key === 'puffshroom' || key === 'seashroom' ? -4 : -18;
+      var fr = 7 + rec * 11;
+      var mCol = isIce ? '155,235,255' :
+        ((key === 'puffshroom' || key === 'fumeshroom' || key === 'gloomshroom') ? '220,145,255' :
+        ((key === 'cobcannon' || key === 'gatlingpea') ? '255,220,95' : '168,255,115'));
+      var fg = c.createRadialGradient(fx, fy, 1, fx, fy, fr);
+      fg.addColorStop(0, 'rgba(255,255,255,' + (rec * 0.92).toFixed(2) + ')');
+      fg.addColorStop(0.45, 'rgba(' + mCol + ',' + (rec * 0.75).toFixed(2) + ')');
+      fg.addColorStop(1, 'rgba(' + mCol + ',0)');
+      c.fillStyle = fg;
+      c.beginPath(); c.arc(fx, fy, fr, 0, TAU); c.fill();
+      c.restore();
+    }
+
+    // 防御植物损伤裂纹 & 紧张汗珠
+    if ((key === 'wallnut' || key === 'tallnut' || key === 'garlic' || key === 'pumpkin') && hpRatio < 0.68) {
       drawDamageCracks(c, hpRatio);
     }
     // 胆小奶躲藏惊恐汗珠
@@ -848,10 +994,69 @@
       c.fillStyle = '#8CE0FF';
       c.beginPath(); c.moveTo(18, -24); c.quadraticCurveTo(22, -18, 18, -15); c.quadraticCurveTo(14, -18, 18, -24); c.fill();
     }
+    // 土豆奶武装状态红灯心跳闪烁
+    if (onField && key === 'potatomine' && P.armed) {
+      var blink = 0.45 + 0.55 * Math.sin(t * 7.5 + seed);
+      var pg = c.createRadialGradient(2, -32, 1, 2, -32, 14);
+      pg.addColorStop(0, 'rgba(255,90,65,' + (blink * 0.85).toFixed(2) + ')');
+      pg.addColorStop(1, 'rgba(255,60,40,0)');
+      c.fillStyle = pg;
+      c.beginPath(); c.arc(2, -32, 14, 0, TAU); c.fill();
+    }
     // 冰霜系漂浮雪花粒子
-    if (key === 'snowpea' || key === 'wintermelon' || key === 'iceshroom') {
-      drawSnowflake(-26, -34 + Math.sin(t * 2 + seed) * 3, 4.8, t * 0.9, '#FFFFFF');
-      drawSnowflake(25, -42 + Math.cos(t * 2.2 + seed) * 3, 3.8, -t * 1.1, '#D8F6FF');
+    if (isIce) {
+      drawSnowflake(-26, -34 + Math.sin(t * 2 + seed) * 3, 4.6, t * 0.9, '#FFFFFF');
+      drawSnowflake(25, -42 + Math.cos(t * 2.2 + seed) * 3, 3.6, -t * 1.1, '#D8F6FF');
+    }
+    // 火焰系升腾火星（火炬树桩 / 火爆辣椒 / 毁灭菇）
+    if (onField && (key === 'torchwood' || key === 'jalapeno' || (key === 'doomshroom' && !sleep))) {
+      for (var ei = 0; ei < 3; ei++) {
+        var ep = (t * 1.4 + seed + ei * 0.33) % 1;
+        var ex = Math.sin(t * 4 + ei * 2.2) * 14;
+        var ey = -20 - ep * 30;
+        c.fillStyle = key === 'doomshroom'
+          ? ('rgba(255,75,65,' + ((1 - ep) * 0.85).toFixed(2) + ')')
+          : ('rgba(255,215,90,' + ((1 - ep) * 0.9).toFixed(2) + ')');
+        c.beginPath(); c.arc(ex, ey, 2.2 * (1 - ep * 0.5), 0, TAU); c.fill();
+      }
+    }
+    // 阳光/金币/路灯/星星系环绕星光微粒
+    if (onField && !sleep && (isSun || key === 'plantern' || key === 'starfruit' || key === 'goldmagnet')) {
+      for (var si = 0; si < 2; si++) {
+        var ang = t * 1.8 + seed + si * Math.PI;
+        var sxp = Math.cos(ang) * 26;
+        var syp = -18 + Math.sin(ang * 1.5) * 12;
+        var sa = 0.4 + 0.5 * Math.sin(t * 5 + si * 2);
+        c.fillStyle = 'rgba(255,250,185,' + sa.toFixed(2) + ')';
+        c.beginPath(); c.arc(sxp, syp, 2.2, 0, TAU); c.fill();
+      }
+    }
+    // 奶蒜趣味蒜味气泡
+    if (onField && key === 'garlic') {
+      var gp = (t * 0.85 + seed) % 1;
+      c.fillStyle = 'rgba(170,245,120,' + ((1 - gp) * 0.55).toFixed(2) + ')';
+      c.beginPath(); c.arc(12 + Math.sin(t * 3) * 5, -16 - gp * 26, 3 + gp * 3, 0, TAU); c.fill();
+    }
+    // 三叶奶旋风气浪
+    if (onField && key === 'blover') {
+      var wp = (t * 2.2 + seed) % 1;
+      c.strokeStyle = 'rgba(220,255,235,' + ((1 - wp) * 0.65).toFixed(2) + ')';
+      c.lineWidth = 2;
+      c.beginPath(); c.arc(10 + wp * 28, -14, 10 + wp * 14, -0.7, 0.7); c.stroke();
+    }
+    // 地刺 / 地刺王周期性金属反光闪耀
+    if (onField && isSpike) {
+      var spGlint = (t * 0.7 + seed) % 2.4;
+      if (spGlint < 0.45) {
+        var gx = -22 + (spGlint / 0.45) * 44;
+        var ga = Math.sin((spGlint / 0.45) * Math.PI) * 0.85;
+        c.strokeStyle = 'rgba(255,255,255,' + ga.toFixed(2) + ')';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(gx - 4, 10); c.lineTo(gx + 4, 10);
+        c.moveTo(gx, 6); c.lineTo(gx, 14);
+        c.stroke();
+      }
     }
     c.restore();
     return true;
