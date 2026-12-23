@@ -199,17 +199,64 @@ var ZOMBIES = {
   bucket: { hp: 1350, speed: 16, dps: 55 },
   flag:   { hp: 220,  speed: 24, dps: 55 },
   giant:  { hp: 2600, speed: 9, dps: 140, big: true },
-  boss:   { hp: 9000, speed: 5, dps: 320, big: true, isBoss: true }
+  boss:   { hp: 45000, speed: 5, dps: 320, big: true, isBoss: true }
 };
 
 var TOTAL_WAVES = 12;
+
+function buildWaves() {
+  var waves = [];
+  for (var i = 0; i < TOTAL_WAVES; i++) {
+    var list = [];
+    if (i === TOTAL_WAVES - 1) {
+      list = ['boss', 'flag', 'bucket', 'bucket', 'cone', 'cone', 'cone', 'normal',
+              'normal', 'normal', 'cone', 'normal', 'normal', 'normal'];
+    } else {
+      var big = (i === 5);
+      var count = 2 + Math.floor(i * 0.45);
+      if (big) count = Math.round(count * 1.5) + 1;
+      var pool = ['normal'];
+      if (i >= 1) pool.push('cone');
+      if (i >= 3) pool.push('bucket');
+      if (i >= 8) pool.push('cone', 'cone');
+      var bucketCount = 0;
+      var maxBucket = i >= 9 ? 3 : (i >= 6 ? 2 : 1);
+      for (var k = 0; k < count; k++) {
+        var pick = pool[(Math.random() * pool.length) | 0];
+        if (pick === 'bucket') {
+          if (bucketCount >= maxBucket) pick = 'cone';
+          else bucketCount++;
+        }
+        list.push(pick);
+      }
+      if (big) list.unshift('flag');
+    }
+    var lastRow = 2;
+    var items = [];
+    for (var j = 0; j < list.length; j++) {
+      var isBossUnit = (list[j] === 'boss');
+      var row = isBossUnit ? 2 : ((Math.random() * ROWS) | 0);
+      if (!isBossUnit && row === lastRow) row = (row + 1 + ((Math.random() * 3) | 0)) % ROWS;
+      lastRow = row;
+      items.push({
+        type: list[j],
+        row: row,
+        delay: isBossUnit ? 0 : ((i === TOTAL_WAVES - 1) ? rand(0.3, 0.8) : rand(0.4, 1.0))
+      });
+    }
+    var isBig = (i === 5 || i === TOTAL_WAVES - 1);
+    var bossWave = list.indexOf('boss') >= 0;
+    waves.push({ list: items, big: isBig, bossWave: bossWave, delay: isBig ? 30 : 21 });
+  }
+  return waves;
+}
 
 
 /* ============================================================
  *  肉鸽模式（集成战略风格）
  *  ========================================================== */
 var ROGUE_MAX_LAYER = 30;
-var ROGUE_START_CARDS = ['sunflower', 'peashooter', 'potatomine', 'puffshroom', 'lilypad', 'blover'];
+var ROGUE_START_CARDS = ['sunflower', 'peashooter', 'potatomine', 'puffshroom', 'lilypad', 'blover', 'flowerpot'];
 var ROGUE_EXTRA_CARDS = [];
 var ROGUE_PLANT_PRICE = {};
 var ROGUE_MAX_CARDS = 10;
@@ -439,8 +486,13 @@ var ROGUE_NODE_DEFS = {
   boss:   { icon: '👑', title: '最终决战', sub: '僵尸大王',   reward: '300 奶币 + 通关',  bg1: '#5A1A2A', bg2: '#280812', border: '#FF4A5A', titleColor: '#FFB0B0' },
   vaseb:  { icon: '🏺', title: '砸罐战斗', sub: '砸罐寻援',   reward: '60 奶币 + 藏品',   bg1: '#4A3820', bg2: '#291D0E', border: '#E0A85A', titleColor: '#FFDCA8' },
   bowling:{ icon: '🎳', title: '坚果保龄球', sub: '滚坚果撞僵尸', reward: '60 奶币 + 藏品', bg1: '#1F3A4A', bg2: '#0F1F2A', border: '#5AB8E0', titleColor: '#B8E8FF' },
-  conveyor:{ icon: '🎢', title: '传送带战斗', sub: '传送带送植物', reward: '60 奶币 + 藏品', bg1: '#2A4A3A', bg2: '#15281E', border: '#6FD89A', titleColor: '#C0FFD8' }
+  conveyor:{ icon: '🎢', title: '传送带战斗', sub: '传送带送植物', reward: '60 奶币 + 藏品', bg1: '#2A4A3A', bg2: '#15281E', border: '#6FD89A', titleColor: '#C0FFD8' },
+  wonder: { icon: '🌀', title: '误入奇境', sub: '异界 · 额外 5 层', reward: '踏入奇境：地图改变，额外 5 层，尽头后回到原路', bg1: '#3A2070', bg2: '#1A0E36', border: '#D08CFF', titleColor: '#F0D8FF' },
+  wonderend: { icon: '🏁', title: '奇境尽头', sub: '最后一场战斗', reward: '赢下后提示并返回原地图原位置', bg1: '#5A2070', bg2: '#280E36', border: '#FF9AE0', titleColor: '#FFD8F4' }
 };
+
+/* 误入奇境：额外 5 层（外层记录入口位置，结束后回到原地图原位置） */
+var WONDER_LAYERS = 5;
 
 var EVENTS = [
   {
@@ -448,8 +500,8 @@ var EVENTS = [
     desc: '一个戴兜帽的奶龙在路边摆摊，\n摊上摆满了奇奇怪怪的东西。',
     options: [
       { text: '花 60 奶币招募一株植物',
-        need: function () { return run.coins >= 60 && run.cards.length < ROGUE_MAX_CARDS && unlockedRoguePlants().length > 0; },
-        act: function () { run.coins -= 60; return acquireRandomPlant(); } },
+        need: function () { return run.coins >= Math.round(60 * rogueTierPriceMul()) && run.cards.length < rogueTierCardCap() && unlockedRoguePlants().length > 0; },
+        act: function () { run.coins -= Math.round(60 * rogueTierPriceMul()); return acquireRandomPlant(); } },
       { text: '花 90 奶币买一件神秘藏品',
         need: function () { return run.coins >= 90; },
         act: function () { run.coins -= 90; return acquireRandomRelic('good'); } },
@@ -582,8 +634,8 @@ var EVENTS = [
     options: [
       { text: '花 40 奶币淘件藏品', need: function () { return run.coins >= 40; },
         act: function () { run.coins -= 40; return acquireRandomRelic('good'); } },
-      { text: '花 30 奶币招募植物', need: function () { return run.coins >= 30 && run.cards.length < ROGUE_MAX_CARDS && unlockedRoguePlants().length > 0; },
-        act: function () { run.coins -= 30; return acquireRandomPlant(); } },
+      { text: '花 30 奶币招募植物', need: function () { return run.coins >= Math.round(30 * rogueTierPriceMul()) && run.cards.length < rogueTierCardCap() && unlockedRoguePlants().length > 0; },
+        act: function () { run.coins -= Math.round(30 * rogueTierPriceMul()); return acquireRandomPlant(); } },
       { text: '逛逛就走', act: function () { return '你逛了一圈，什么也没买'; } }
     ]
   },
@@ -932,7 +984,7 @@ var EVENTS = [
     options: [
       { text: '挑战蘑菇王（困难战斗）', battle: 'hard', act: function () { return '蘑菇王抖落了一地孢子！'; } },
       { text: '献上 40 奶币', need: function () { return run.coins >= 40; },
-        act: function () { run.coins -= 40; return acquireRandomPlant(); } },
+        act: function () { run.coins -= Math.round(40 * rogueTierPriceMul()); return acquireRandomPlant(); } },
       { text: '离开', act: function () { return '你绕开了蘑菇王的领地'; } }
     ]
   },
@@ -1012,7 +1064,7 @@ var META_UPGRADES = {
 var META_KEY = 'nailong_meta_v1';
 
 function loadMeta() {
-  var def = { lv: {}, total: 0, codex: {}, ach: {}, stats: {} };
+  var def = { lv: {}, total: 0, codex: {}, ach: {}, stats: {}, rogueTierMax: 0, izCleared: {} };
   try {
     var raw = localStorage.getItem(META_KEY);
     if (raw) {
@@ -1023,6 +1075,8 @@ function loadMeta() {
         if (o.codex && typeof o.codex === 'object') def.codex = o.codex;
         if (o.ach && typeof o.ach === 'object') def.ach = o.ach;
         if (o.stats && typeof o.stats === 'object') def.stats = o.stats;
+        def.rogueTierMax = Math.max(0, Math.min(ROGUE_TIER_MAX, o.rogueTierMax || 0));
+        if (o.izCleared && typeof o.izCleared === 'object') def.izCleared = o.izCleared;
       }
     }
   } catch (e) {}
@@ -1038,9 +1092,9 @@ function saveRogueRun() {
   try {
     if (!run || run.cleared || run.failed) { localStorage.removeItem(ROGUE_SAVE_KEY); return; }
     var snap = JSON.parse(JSON.stringify(run));
-    // 战斗/事件/商店的临时状态不存档：读档后回到当前层的路线图重新选择节点
+    // 战斗临时状态不存档；商店/事件/交易所内容保留，防止退出重进刷新
     snap.difficulty = null;
-    snap.event = null; snap.shop = null; snap.mowerShop = null; snap.reward = null; snap.eventBattle = null;
+    snap.reward = null; snap.eventBattle = null;
     snap.savedAt = Date.now();
     localStorage.setItem(ROGUE_SAVE_KEY, JSON.stringify(snap));
   } catch (e) {}
@@ -1058,6 +1112,9 @@ function loadRogueSave() {
 function clearRogueSave() {
   try { localStorage.removeItem(ROGUE_SAVE_KEY); } catch (e) {}
 }
+function isBattleNodeKind(k) {
+  return k === 'battle' || k === 'elite' || k === 'boss' || k === 'vaseb' || k === 'bowling' || k === 'conveyor' || k === 'wonderend';
+}
 function resumeRogue() {
   var d = loadRogueSave();
   if (!d) { startRogue(); return; }
@@ -1066,14 +1123,72 @@ function resumeRogue() {
   if (!run.cards.length) run.cards = ROGUE_START_CARDS.slice();
   if (!run.relics) run.relics = [];
   if (!run.path) run.path = [];
-  if (!run.layers || run.layers.length < ROGUE_MAX_LAYER) run.layers = genRogueLayers();
+  if (run.inWonder) {
+    if (!run.wonderBack || !run.wonderBack.layers || !run.wonderBack.layers.length) {
+      run.inWonder = false; run.wonderBack = null; run.wonderBase = 0;
+      if (!run.layers || run.layers.length < ROGUE_MAX_LAYER) run.layers = genRogueLayers(true);
+    } else if (!run.layers || !run.layers.length || run.layer >= run.layers.length) {
+      finishWonder();
+    }
+  } else if (!run.layers || run.layers.length < ROGUE_MAX_LAYER) run.layers = genRogueLayers(!!run.wonderUsed);
   if (run.coins == null) run.coins = 0;
   if (run.mowers == null) run.mowers = 0;
   if (run.score == null) run.score = 0;
-  run.difficulty = null; run.event = null; run.shop = null; run.mowerShop = null; run.reward = null; run.eventBattle = null;
+  run.difficulty = null; run.reward = null; run.eventBattle = null;
+  if (!run.tier) run.tier = 0;
+  if (run.tierCursedGiven === undefined) run.tierCursedGiven = false;
+  if (run.curNode === undefined) run.curNode = null;
+  if (run.nodeDone === undefined) run.nodeDone = false;
+  if (run.inBattle === undefined) run.inBattle = false;
+  if (run.failReason === undefined) run.failReason = null;
+  // 事件读档后恢复为原始事件对象（JSON 会丢失选项里的回调函数）
+  if (run.event && run.event.id) {
+    for (var evi = 0; evi < EVENTS.length; evi++) {
+      if (EVENTS[evi].id === run.event.id) { run.event = EVENTS[evi]; break; }
+    }
+  }
+
+  /* 读档节点结算规则：
+   *  - 节点已完成：直接推进到下一层，自由选择下一层节点（未领的三选一奖励放弃）
+   *  - 战斗节点未完成：直接进入失败结算
+   *  - 其余节点未完成：锁定地图，只能进入该节点
+   * 奇境中不刷新奇境节点：奇境地图内不会出现 / 重新生成奇境入口
+   */
+  if (run.inWonder) {
+    for (var wli = 0; wli < run.layers.length; wli++) {
+      var wl = run.layers[wli];
+      if (!wl) continue;
+      for (var wni = 0; wni < wl.length; wni++) if (wl[wni] && wl[wni].kind === 'wonder') wl[wni].kind = 'battle';
+    }
+  }
+  var resumedFail = false, resumedLock = false;
+  if (run.curNode != null) {
+    var cnodes = run.layers[run.layer];
+    var cnode = cnodes ? cnodes[run.curNode] : null;
+    if (!cnode || cnode.used) {
+      run.curNode = null; run.nodeDone = false; run.inBattle = false;
+    } else if (run.nodeDone) {
+      run.layer++;
+      run.curNode = null; run.nodeDone = false; run.inBattle = false;
+      run.difficulty = null; run.reward = null;
+      if (run.inWonder && run.layer >= run.layers.length) finishWonder();
+    } else if (run.inBattle || isBattleNodeKind(cnode.kind)) {
+      resumedFail = true;
+    } else {
+      resumedLock = true;
+    }
+  }
   newGame('rogue');
+  if (resumedFail) {
+    run.failReason = '读档时战斗未完成，本次探索判定失败';
+    rogueFail();
+    return;
+  }
   state.status = 'rogue_map';
-  state.banner = { text: '已读取存档 · 第 ' + (run.layer + 1) + ' 层', t: 0, dur: 2.2, color: '#8CE0FF' };
+  checkRogueTierHooks();
+  state.banner = resumedLock
+    ? { text: '已读取存档：只能继续当前锁定的节点', t: 0, dur: 2.4, color: '#FFD54A' }
+    : { text: run.inWonder ? ('已读取存档 · 奇境第 ' + (run.layer + 1) + ' 层') : ('已读取存档 · 第 ' + (run.layer + 1) + ' 层'), t: 0, dur: 2.2, color: '#8CE0FF' };
   state.hover = null;
   sfx('plant');
 }
@@ -1181,7 +1296,17 @@ var ACHIEVEMENTS = [
   { id: 'izombie_win',  name: '脑子大餐',     icon: '🧠', desc: '通关我是僵尸模式', check: function () { return achStat('izombieWins') >= 1; } },
   { id: 'izombie_3',    name: '食脑专家',     icon: '🍽️', desc: '通关我是僵尸模式 3 次', check: function () { return achStat('izombieWins') >= 3; } },
   { id: 'shop_20',      name: '购物达人',     icon: '🛒', desc: '在肉鸽商店累计购买 20 件商品', check: function () { return achStat('shopBuys') >= 20; } },
-  { id: 'mower_10',     name: '除草机大户',   icon: '🚜', desc: '单局持有 10 辆除草机', check: function () { return achStat('maxMowers') >= 10; } }
+  { id: 'mower_10',     name: '除草机大户',   icon: '🚜', desc: '单局持有 10 辆除草机', check: function () { return achStat('maxMowers') >= 10; } },
+  { id: 'wonder_enter', name: '误入奇境',     icon: '🌀', desc: '首次踏入误入奇境', check: function () { return achStat('wonders') >= 1; } },
+  { id: 'wonder_clear', name: '奇境归途',     icon: '🏁', desc: '走完奇境的额外 5 层并返回原地图', check: function () { return achStat('wonderClears') >= 1; } },
+  { id: 'vase_belt_10', name: '传送带园丁',   icon: '🎢', desc: '在砸罐模式中通过顶部传送带种下 10 张植物卡', check: function () { return achStat('vaseBeltPlants') >= 10; } },
+  { id: 'tier_clear',   name: '尸潮初战',     icon: '🌊', desc: '通关任意非零梯度（尸潮压境）的肉鸽探索', check: function () { return achStat('tierClears') >= 1; } },
+  { id: 'tier_10',      name: '压境十重',     icon: '⚡', desc: '通关「尸潮压境·10」或更高梯度', check: function () { return achStat('tierMaxClear') >= 10; } },
+  { id: 'tier_18',      name: '尸潮尽头',     icon: '🌋', desc: '通关最高梯度「尸潮压境·18」', check: function () { return achStat('tierMaxClear') >= 18; } },
+  { id: 'iz_all',       name: '僵尸总司令',   icon: '🎖️', desc: '通关我是僵尸全部 6 关', check: function () { return izClearedCount() >= IZ_LEVELS.length; } },
+  { id: 'iz_sun',       name: '连阳光也不放过', icon: '☀️', desc: '在我是僵尸模式中收集 20 次向日葵产出的阳光', check: function () { return achStat('izSuns') >= 20; } },
+  { id: 'iz_fast',      name: '闪电战术',     icon: '⚡', desc: '在 300 秒内通关任意一关我是僵尸', check: function () { return achStat('izFastWins') >= 1; } },
+  { id: 'iz_giant_crush', name: '巨人榨汁',   icon: '🧃', desc: '让巨人僵尸砸扁一株向日奶，一次榨出 10 个阳光', check: function () { return achStat('izGiantCrush') >= 1; } }
 ];
 var achQueue = [];
 var achToast = { id: null, t: 0, dur: 3.4 };
@@ -1372,7 +1497,7 @@ function addRogueScore(kind) {
   if (!run) return;
   var base = ROGUE_SCORE[kind] || 0;
   if (!base) return;
-  var mul = (1 + metaLv('score') * 0.25) * runRelicMul('scoreMul');
+  var mul = (1 + metaLv('score') * 0.25) * runRelicMul('scoreMul') * rogueTierScoreRate(rogueTier());
   run.score = (run.score || 0) + Math.round(base * mul);
   var grants = Math.floor(run.score / ROGUE_SCORE_STEP);
   while (grants > (run.grantsUsed || 0)) {
@@ -1422,16 +1547,142 @@ function pickMetaChoice(i) {
 }
 
 function goRogueMap() {
+  gameSpeed = 1;
+  if (run && run.inWonder && run.layer >= run.layers.length) finishWonder();
   state.hover = null;
   state.status = 'rogue_map';
-  saveRogueRun();
+  checkRogueTierHooks();
 }
 
 /* ---- 肉鸽：流程 ---- */
-function startRogue() {
+/* ============================== 肉鸽难度梯度：尸潮压境 ============================== */
+var ROGUE_TIER_MAX = 18;
+var ROGUE_TIERS = [
+  { tier: 0,  effect: '无额外效果（标准体验）' },
+  { tier: 1,  effect: '植物血量 -15%' },
+  { tier: 2,  effect: '进入第 10 层时随机获得 1 件诅咒藏品' },
+  { tier: 3,  effect: '所有僵尸移动速度 +10%' },
+  { tier: 4,  effect: '商店与事件中招募植物价格 +15%' },
+  { tier: 5,  effect: '所有 BOSS 攻击力与血量 +15%' },
+  { tier: 6,  effect: '每场战斗初始阳光 -20' },
+  { tier: 7,  effect: '战斗胜利奶币奖励 -15%' },
+  { tier: 8,  effect: '所有敌人血量 +15%' },
+  { tier: 9,  effect: '植物卡片冷却时间 +15%' },
+  { tier: 10, effect: '每场战斗僵尸总数 +15%' },
+  { tier: 11, effect: '所有精英与 BOSS 血量额外 +20%' },
+  { tier: 12, effect: '所有带甲僵尸护甲 +15%' },
+  { tier: 13, effect: '植物血量再 -15%（累计 -30%）' },
+  { tier: 14, effect: '可携带植物卡槽 -1（上限 10 → 9）' },
+  { tier: 15, effect: '所有精英与 BOSS 攻击力、血量额外 +20%' },
+  { tier: 16, effect: '每进入新区域（每 5 层）所有敌人血量额外 +20%' },
+  { tier: 17, effect: '每进入新区域（每 5 层）所有敌人伤害额外 +20%' },
+  { tier: 18, effect: '精英与 BOSS 登场 20 秒内减伤 50%、攻击力 +30%；每进入新区域敌人血量再 +30%' }
+];
+var rogueTierSel = 0, rogueTierPage = 0;
+var TIER_BACK = { x: 30, y: 556, w: 120, h: 46 };
+var TIER_PREV = { x: 172, y: 558, w: 100, h: 42 };
+var TIER_NEXT = { x: 418, y: 558, w: 100, h: 42 };
+var TIER_START = { x: 680, y: 550, w: 250, h: 54 };
+var ROGUE_TIER_PAGE_SIZE = 5;
+
+function rogueTier() { return (run && run.tier) || 0; }
+function rogueTierName(t) { t = t || 0; return t <= 0 ? '奶龙乐园' : '尸潮压境·' + t; }
+function rogueTierDesc(t) { return t <= 0 ? '愿每个奶龙都被温柔以待' : '僵尸潮水一层层压上来，但胜者的收获也更丰厚'; }
+function rogueTierDifficultyLabel(t) { return t <= 0 ? '平静' : (t <= 5 ? '紧张' : (t <= 10 ? '严峻' : (t <= 15 ? '残酷' : '炼狱'))); }
+function rogueTierScoreRate(t) { return 1 + 0.05 * (t || 0); }
+function rogueTierMaxUnlocked() { return Math.max(0, Math.min(ROGUE_TIER_MAX, (meta && meta.rogueTierMax) || 0)); }
+function rogueTierCardCap() { return ROGUE_MAX_CARDS - (rogueTier() >= 14 ? 1 : 0); }
+function rogueTierPlantHpMul() { var t = rogueTier(); return t >= 13 ? 0.70 : (t >= 1 ? 0.85 : 1); }
+function rogueTierPriceMul() { return rogueTier() >= 4 ? 1.15 : 1; }
+function rogueTierCdMul() { return rogueTier() >= 9 ? 1.15 : 1; }
+function rogueTierSunDelta() { return rogueTier() >= 6 ? -20 : 0; }
+function rogueTierCoinMul() { return rogueTier() >= 7 ? 0.85 : 1; }
+function rogueTierEnemyMods(zdef, layer) {
+  var t = rogueTier();
+  var out = { hpMul: 1, armorMul: 1, speedMul: 1, dpsMul: 1, eliteShield: false };
+  if (t <= 0) return out;
+  var region = Math.floor((layer || 0) / 5);
+  if (t >= 8) out.hpMul *= 1.15;
+  if (t >= 16) out.hpMul *= (1 + 0.20 * region);
+  if (t >= 18) out.hpMul *= (1 + 0.30 * region);
+  if (t >= 3) out.speedMul *= 1.10;
+  if (t >= 12) out.armorMul *= 1.15;
+  if (t >= 17) out.dpsMul *= (1 + 0.20 * region);
+  var elite = !!(zdef && (zdef.big || zdef.isBoss));
+  if (elite) {
+    if (t >= 5) { out.hpMul *= 1.15; out.dpsMul *= 1.15; }
+    if (t >= 11) out.hpMul *= 1.20;
+    if (t >= 15) { out.hpMul *= 1.20; out.dpsMul *= 1.20; }
+    if (t >= 18) { out.dpsMul *= 1.30; out.eliteShield = true; }
+  }
+  return out;
+}
+function rogueTierSummary(t) {
+  var out = [];
+  if (!t) return ['无额外难度（标准体验）'];
+  if (t >= 1) out.push('植物血量 ' + (t >= 13 ? '-30%' : '-15%'));
+  if (t >= 2) out.push('第 10 层获得 1 件诅咒藏品');
+  if (t >= 3) out.push('僵尸移速 +10%');
+  if (t >= 4) out.push('招募价格 +15%');
+  if (t >= 5) out.push('BOSS 攻击/血量 +15%');
+  if (t >= 6) out.push('初始阳光 -20');
+  if (t >= 7) out.push('胜利奶币 -15%');
+  if (t >= 8) out.push('敌人血量 +15%');
+  if (t >= 9) out.push('卡片冷却 +15%');
+  if (t >= 10) out.push('僵尸总数 +15%');
+  if (t >= 11) out.push('精英/BOSS 血量 +20%');
+  if (t >= 12) out.push('带甲护甲 +15%');
+  if (t >= 14) out.push('植物卡槽上限 -1');
+  if (t >= 15) out.push('精英/BOSS 攻击/血量 +20%');
+  if (t >= 16) out.push('每区域敌人血量 +20%');
+  if (t >= 17) out.push('每区域敌人伤害 +20%');
+  if (t >= 18) out.push('精英/BOSS 减伤 50% · 攻击 +30%');
+  if (t >= 18) out.push('每区域敌人血量再 +30%');
+  return out;
+}
+function checkRogueTierHooks() {
+  if (!run || !state || state.mode !== 'rogue') return;
+  if (rogueTier() >= 2 && !run.tierCursedGiven && (run.layer || 0) >= 9) {
+    run.tierCursedGiven = true;
+    var msg = acquireRandomRelic('cursed');
+    if (msg) showBanner('尸潮压境·2：' + msg, 2.2, '#FF8A9A');
+  }
+}
+function openRogueTierSelect() {
+  rogueTierSel = rogueTierMaxUnlocked();
+  rogueTierPage = Math.floor(rogueTierSel / ROGUE_TIER_PAGE_SIZE);
+  state.status = 'rogue_tier';
+  state.hover = null;
+  state.selected = null;
+}
+function handleRogueTierDown(x, y) {
+  var pages = Math.ceil(ROGUE_TIERS.length / ROGUE_TIER_PAGE_SIZE);
+  if (inRect(x, y, TIER_BACK)) { state.status = 'menu'; state.hover = null; return; }
+  if (inRect(x, y, TIER_PREV)) { if (rogueTierPage > 0) { rogueTierPage--; sfx('hit'); } return; }
+  if (inRect(x, y, TIER_NEXT)) { if (rogueTierPage < pages - 1) { rogueTierPage++; sfx('hit'); } return; }
+  var maxU = rogueTierMaxUnlocked();
+  for (var i = 0; i < ROGUE_TIER_PAGE_SIZE; i++) {
+    var idx = rogueTierPage * ROGUE_TIER_PAGE_SIZE + i;
+    if (idx >= ROGUE_TIERS.length) break;
+    if (inRect(x, y, { x: 34, y: 80 + i * 88, w: 452, h: 78 })) {
+      if (idx <= maxU) { rogueTierSel = idx; sfx('hit'); } else sfx('deny');
+      return;
+    }
+  }
+  if (inRect(x, y, TIER_START)) {
+    if (rogueTierSel > maxU) { sfx('deny'); return; }
+    startRogue(rogueTierSel);
+    return;
+  }
+}
+
+function startRogue(tier) {
   clearRogueSave();
+  var tSel = (tier === undefined || tier === null) ? 0 : Math.max(0, Math.min(ROGUE_TIER_MAX, tier | 0));
+  if (tSel > rogueTierMaxUnlocked()) tSel = rogueTierMaxUnlocked();
   run = {
     layer: 0, coins: 0, mowers: metaLv('mower'),
+    tier: tSel, tierCursedGiven: false,
     cards: ROGUE_START_CARDS.slice(),
     relics: [],
     layers: genRogueLayers(),
@@ -1439,15 +1690,16 @@ function startRogue() {
     difficulty: null,
     shop: null, event: null, reward: null, mowerShop: null,
     cleared: false, failed: false,
+    curNode: null, nodeDone: false, inBattle: false, failReason: null,
     totalKills: 0, lastReward: 0, eventBattle: null
   };
   newGame('rogue');
   state.status = 'rogue_map';
-  state.banner = null;
+  state.banner = { text: '探索梯度：' + rogueTierName(tSel), t: 0, dur: 2.2, color: tSel > 0 ? '#FF9A6A' : '#8CE0FF' };
   state.hover = null;
 }
 
-function genRogueLayers() {
+function genRogueLayers(noWonder) {
   var layers = [];
   for (var i = 0; i < ROGUE_MAX_LAYER - 1; i++) {
     var kinds;
@@ -1474,14 +1726,34 @@ function genRogueLayers() {
     layers.push(layer);
   }
   layers.push([{ kind: 'boss' }]);
+  // 误入奇境：每局在 4~25 层之间随机一个非战斗节点替换为奇境入口（每层保底普通战斗不变）
+  // noWonder = true 时不生成奇境节点（奇境中 / 本局已走过奇境时不再刷新）
+  var wLayer = 3 + ((Math.random() * Math.max(1, ROGUE_MAX_LAYER - 8)) | 0);
+  if (!noWonder && wLayer >= 1 && wLayer < layers.length - 1 && layers[wLayer] && layers[wLayer].length) {
+    var wCands = [];
+    for (var wk = 0; wk < layers[wLayer].length; wk++) if (layers[wLayer][wk].kind !== 'battle') wCands.push(wk);
+    if (wCands.length) {
+      var wIdx = wCands[(Math.random() * wCands.length) | 0];
+      layers[wLayer][wIdx] = { kind: 'wonder' };
+    }
+  }
   return layers;
 }
 
 function pickRogueNode(idx) {
   var node = run.layers[run.layer][idx];
-  if (!node) return;
+  if (!node || node.used) return;
+  // 读档锁定：只能进入当前未完成的那个节点
+  if (run.curNode != null && run.curNode !== idx) { sfx('deny'); return; }
+  if (node.kind === 'wonder') {
+    if (run.inWonder) { node.kind = 'battle'; } // 奇境中不出现奇境节点
+    else { enterWonder(idx); return; }
+  }
   run.path[run.layer] = idx;
-  achMax('rogueLayerMax', (run.layer || 0) + 1);
+  run.curNode = idx;
+  run.nodeDone = false;
+  run.inBattle = false;
+  achMax('rogueLayerMax', rogueAbsLayer() + 1);
   checkAchievements();
   if (node.kind === 'battle') startRogueBattle('normal');
   else if (node.kind === 'elite') startRogueBattle('hard');
@@ -1489,15 +1761,104 @@ function pickRogueNode(idx) {
   else if (node.kind === 'vaseb') startRogueBattle('vase');
   else if (node.kind === 'bowling') startRogueBattle('bowling');
   else if (node.kind === 'conveyor') startRogueBattle('conveyor');
+  else if (node.kind === 'wonderend') startRogueBattle('normal');
   else if (node.kind === 'event') openRogueEvent();
   else if (node.kind === 'shop') openRogueShop();
   else if (node.kind === 'mower') openRogueMowerShop();
 }
 
+/* ---- 误入奇境：进入 / 结束 ---- */
+function genWonderLayers() {
+  var layers = [];
+  var spPool = ['vaseb', 'bowling', 'conveyor'];
+  var mutPool = ['elite', 'event', 'shop', 'mower'];
+  for (var i = 0; i < WONDER_LAYERS - 1; i++) {
+    var m = mutPool.slice();
+    shuffleArr(m);
+    var third = (Math.random() < 0.65) ? spPool[(Math.random() * spPool.length) | 0] : m[0];
+    var kinds = ['battle', m[0], third];
+    shuffleArr(kinds);
+    var layer = [];
+    for (var k = 0; k < kinds.length; k++) layer.push({ kind: kinds[k] });
+    layers.push(layer);
+  }
+  layers.push([{ kind: 'wonderend' }]);
+  return layers;
+}
+function enterWonder(idx) {
+  var node = run.layers[run.layer][idx];
+  if (node) node.used = true;
+  run.curNode = null; run.nodeDone = false; run.inBattle = false;
+  // 记录原地图与原位置（层数 / 路径 / 地图）
+  run.wonderBack = {
+    layers: run.layers,
+    layer: run.layer,
+    wIdx: idx,
+    path: (run.path || []).slice(),
+    mapKey: run.mapKey
+  };
+  run.wonderBase = run.layer;
+  run.inWonder = true;
+  run.wonderUsed = true;
+  run.layers = genWonderLayers();
+  run.layer = 0;
+  run.path = [];
+  run.difficulty = null;
+  achAdd('wonders', 1);
+  checkAchievements();
+  state.banner = { text: '误入奇境！地图改变，出现额外 ' + WONDER_LAYERS + ' 层', t: 0, dur: 2.8, color: '#D8A8FF' };
+  state.hover = null;
+  goRogueMap();
+  sfx('hit');
+}
+function finishWonder() {
+  var back = run.wonderBack;
+  if (back && back.layers && back.layers.length) {
+    run.layers = back.layers;
+    // 奇境走完视为通过原地图入口层：直接进入下一层（而非停留同层）
+    var backLayer = back.layer || 0;
+    run.layer = Math.min(backLayer + 1, back.layers.length - 1);
+    run.path = (back.path || []).slice();
+    if (back.wIdx != null) run.path[backLayer] = back.wIdx;
+    if (back.mapKey) run.mapKey = back.mapKey;
+  } else {
+    run.layers = genRogueLayers(true);
+    run.layer = 0;
+    run.path = [];
+  }
+  run.inWonder = false;
+  run.wonderBack = null;
+  run.wonderBase = 0;
+  run.difficulty = null;
+  run.curNode = null; run.nodeDone = false; run.inBattle = false;
+  run.failReason = null;
+  achAdd('wonderClears', 1);
+  checkAchievements();
+  state.banner = { text: '奇境探索结束！已回到原地图并进入第 ' + ((run.layer || 0) + 1) + ' 层', t: 0, dur: 3.0, color: '#D8A8FF' };
+}
+function rogueTotalLayers() {
+  return (run && run.layers && run.layers.length) ? run.layers.length : ROGUE_MAX_LAYER;
+}
+/* 战斗难度所用的“等效层数”：奇境里按入口所在层数继续递进 */
+function rogueDiffLayer() {
+  if (!run) return 0;
+  var l = run.layer || 0;
+  if (run.inWonder) l = (run.wonderBase || 0) + l;
+  return Math.max(0, Math.min(l, ROGUE_MAX_LAYER - 1));
+}
+/* 进度显示 / 成就用的绝对层数（0 基） */
+function rogueAbsLayer() {
+  if (!run) return 0;
+  var l = run.layer || 0;
+  if (run.inWonder) l = (run.wonderBase || 0) + l;
+  return Math.max(0, Math.min(l, ROGUE_MAX_LAYER - 1));
+}
+
 var ROGUE_BATTLE_MAPS = ['day', 'night', 'pool', 'poolnight', 'fog', 'roof'];
 function startRogueBattle(diff) {
+  run.inBattle = true;
+  run.nodeDone = false;
   run.difficulty = diff;
-  run.doubleBoss = false;
   if (diff === 'boss') {
     run.mapKey = 'roof';
   } else if (diff === 'bowling') {
@@ -1505,7 +1866,7 @@ function startRogueBattle(diff) {
     var bpool = ['day', 'night', 'roof'];
     run.mapKey = bpool[(Math.random() * bpool.length) | 0];
   } else {
-    var mpool = (run.layer === 0 ? ['day', 'night', 'roof'] : ROGUE_BATTLE_MAPS).slice();
+    var mpool = ((run.layer === 0 && !run.inWonder) ? ['day', 'night', 'roof'] : ROGUE_BATTLE_MAPS).slice();
     if (run.mapKey) {
       var mli = mpool.indexOf(run.mapKey);
       if (mli >= 0 && mpool.length > 1) mpool.splice(mli, 1);
@@ -1520,14 +1881,15 @@ function startRogueBattle(diff) {
     if (run && run.relics && run.relics.indexOf('vaseInvite') >= 0) {
       var lastBossWave = state.waves && state.waves.length ? state.waves[state.waves.length - 1] : null;
       var bossCnt = 0;
-      if (lastBossWave && lastBossWave.list) for (var bci = 0; bci < lastBossWave.list.length; bci++) if (ZOMBIES[lastBossWave.list[bci].type] && ZOMBIES[lastBossWave.list[bci].type].isBoss) bossCnt++;
+      if (lastBossWave && lastBossWave.list) for (var bci = 0; bci < lastBossWave.list.length; bci++) if (PVZ_ZOMBIES[lastBossWave.list[bci].type] && PVZ_ZOMBIES[lastBossWave.list[bci].type].isBoss) bossCnt++;
       showBanner(bossCnt >= 2 ? '敲罐邀请函生效：双 BOSS 降临（僵尸大王 + 罐中王）！' : '敲罐邀请函生效：最终决战·罐中王！', 2.6, '#FFB86A');
     } else showBanner('最终决战：僵尸大王！', 2.4, '#FF4A4A');
   }
   else if (diff === 'vase') showBanner('砸罐战斗！砸开罐子寻找植物，小心僵尸！', 2.4, '#FFD54A');
   else if (diff === 'bowling') showBanner('坚果保龄球！点传送带坚果，再点草坪投掷！', 2.6, '#8FD8FF');
   else if (diff === 'conveyor') showBanner('传送带战斗！植物免费传送，摆好阵型！', 2.4, '#9AF0BC');
-  else showBanner('第 ' + (run.layer + 1) + ' 层 · 普通战斗', 1.6, '#FFFFFF');
+  else if (run.inWonder && run.layer >= run.layers.length - 1) showBanner('奇境尽头：赢下这一场就回到原地图！', 2.6, '#FFB8F0');
+  else showBanner((run.inWonder ? '奇境 · 第 ' + (run.layer + 1) + ' / ' + WONDER_LAYERS + ' 层' : '第 ' + (run.layer + 1) + ' 层') + ' · 普通战斗', 1.6, '#FFFFFF');
 }
 
 /* 按「绝对层数」设置难度（run.layer，0 = 第 1 层；与打过几场战斗无关） */
@@ -1594,7 +1956,9 @@ function buildRogueWaves(diff, layer) {
 
   var hard = diff === 'hard';
   var cfg = ROGUE_LAYER_CFG[layer] || ROGUE_LAYER_CFG[ROGUE_LAYER_CFG.length - 2];
-  var counts = splitCounts(randInt(cfg.total[0], cfg.total[1]), cfg.waves);
+  var tierTotal = randInt(cfg.total[0], cfg.total[1]);
+  if (rogueTier() >= 10) tierTotal = Math.round(tierTotal * 1.15);
+  var counts = splitCounts(tierTotal, cfg.waves);
   var waves = [];
   for (var i = 0; i < cfg.waves; i++) {
     waves.push(makeRogueWaveFrom(layer, counts[i], hard && i === cfg.waves - 1, hard));
@@ -1628,7 +1992,6 @@ function applyRogueBossVariant(waves) {
   for (var j = 0; j < rest.length; j++) list.push(rest[j]);
   last.list = list;
   last.doubleBoss = doubleBoss;
-  if (run) run.doubleBoss = doubleBoss;
   return waves;
 }
 
@@ -1775,7 +2138,7 @@ function buildRogueVases(layer) {
   if (!zpool.length) zpool = ['normal'];
   // 植物罐内容与传送带同一套规则与权重（含卡组外植物、奶盆）
   var plantPool = [];
-  for (var pj = 0; pj < extraCells - zCount; pj++) plantPool.push(pickPoolPlant(allPool, deck));
+  for (var pj = 0; pj < extraCells - zCount; pj++) plantPool.push(pickPoolPlant(allPool, deck, M));
   shuffleArr(zpool);
   var vases = [];
   // 前两列保底植物（来自出征卡组的合法植物；卡组全不合法时用通用池）
@@ -1801,12 +2164,14 @@ function buildRogueVases(layer) {
 
 function setupRogueVaseBattle() {
   state.vaseRogue = true;
+  state.vaseBelt = true;
+  state.vaseQueue = [];
   state.cards = [];
   state.sun = 0;
   state.sunTimer = 1e9;
   state.waves = [];
   state.waveIndex = -1;
-  state.vases = buildRogueVases(run.layer);
+  state.vases = buildRogueVases(rogueDiffLayer());
   state.vaseTotal = state.vases.length;
 }
 
@@ -1818,7 +2183,7 @@ function setupRogueBowlingBattle() {
   state.bowl = { belt: [], timer: 2.4, interval: 5.0, explodeChance: 0.18 };
   state.bowl.belt.push({ kind: 'normal' });
   state.bowl.belt.push({ kind: 'normal' });
-  state.waves = buildBowlingWaves(run.layer);
+  state.waves = buildBowlingWaves(rogueDiffLayer());
   state.waveIndex = -1;
   state.waveCountdown = 12;
 }
@@ -1828,9 +2193,9 @@ function setupRogueConveyorBattle() {
   state.cards = [];
   state.sun = 0;
   state.sunTimer = 1e9;
-  var interval = Math.max(2.6, 4.8 - (run.layer || 0) * 0.06);
+  var interval = Math.max(2.6, 4.8 - rogueDiffLayer() * 0.06);
   state.conveyor = { timer: 2.4, interval: interval };
-  state.waves = buildRogueWaves('normal', run.layer);
+  state.waves = buildRogueWaves('normal', rogueDiffLayer());
   state.waveIndex = -1;
   state.waveCountdown = 20;
   for (var i = 0; i < 2; i++) addConveyorCard(CARD_X0 + i * CARD_STEP);
@@ -1862,7 +2227,7 @@ function rollBowlingNut(row) {
   if (row < 0 || row >= ROWS) return;
   state.projectiles.push({
     kind: 'bowl', cls: true, x: GRID_X - 26, y: cellY(row) - 14, row: row, vx: 440,
-    dmg: 450 + Math.min(450, 12 * ((run && run.layer) || 0)),
+    dmg: 450 + Math.min(450, 12 * rogueDiffLayer()),
     explode: it.kind === 'explode', hitsLeft: it.kind === 'explode' ? 1 : 4, spin: 0
   });
   sfx('hit');
@@ -1891,22 +2256,50 @@ function conveyorPlantPool() {
   return plantPoolForMap(CLASSIC_MAPS[(run && run.mapKey) || 'day'] || CLASSIC_MAPS.day);
 }
 
-function pickPoolPlant(all, deck) {
+function pickPoolPlant(all, deck, M) {
   var legal = [];
   if (deck) {
     for (var i = 0; i < deck.length; i++) {
       if (all.indexOf(deck[i]) >= 0) legal.push(deck[i]);
     }
   }
+  if (!M) {
+    var mk = (state && state.mode === 'rogue' && run && run.mapKey) || (state && state.classic && state.classic.mapKey) || (typeof classicMap !== 'undefined' ? classicMap : 'day');
+    M = CLASSIC_MAPS[mk] || CLASSIC_MAPS.day;
+  }
+  var roofMap = !!(M && M.roof);
+  var waterMap = !!(M && M.water && M.water.length > 0);
   // 无水路地图：约 12% 直接给奶盆（让抽到的水生植物有落脚处）
-  if (all.indexOf('waterpot') >= 0 && Math.random() < 0.12) return 'waterpot';
-  // 约 65% 从出征卡组出，其余从全部合法植物（含卡组外植物）出
-  if (legal.length && Math.random() < 0.65) return legal[(Math.random() * legal.length) | 0];
-  return all[(Math.random() * all.length) | 0];
+  // 屋顶关：奶盆与花奶盆出现概率提高（屋顶必须先有花奶盆/奶盆才能种植物）
+  if (all.indexOf('waterpot') >= 0 && Math.random() < (roofMap ? 0.22 : 0.12)) return 'waterpot';
+  if (roofMap && all.indexOf('flowerpot') >= 0 && Math.random() < 0.32) return 'flowerpot';
+  // 泳池（有水路）地图：水生植物出现概率提高（水路需要睡奶/水生植物）
+  if (waterMap) {
+    var aquaAll = [];
+    for (var ai = 0; ai < all.length; ai++) if (PLANTS[all[ai]] && PLANTS[all[ai]].aquatic) aquaAll.push(all[ai]);
+    if (aquaAll.length && Math.random() < 0.34) return aquaAll[(Math.random() * aquaAll.length) | 0];
+  }
+  var drawFrom = function (aList, lList) {
+    // 约 65% 从出征卡组出，其余从全部合法植物（含卡组外植物）出
+    if (lList.length && Math.random() < 0.65) return lList[(Math.random() * lList.length) | 0];
+    return aList[(Math.random() * aList.length) | 0];
+  };
+  var mushList = [];
+  for (var mi = 0; mi < all.length; mi++) if (PLANTS[all[mi]] && PLANTS[all[mi]].mushroom) mushList.push(all[mi]);
+  // 夜晚：蘑菇类（夜间不睡）出现概率提高
+  if (M && M.night && mushList.length && Math.random() < 0.30) return mushList[(Math.random() * mushList.length) | 0];
+  // 白天：蘑菇类（白天睡觉）出现概率降低，多半改从非蘑菇植物里抽
+  if (!(M && M.night) && mushList.length && Math.random() < 0.88) {
+    var allNM = [], legalNM = [];
+    for (var ni = 0; ni < all.length; ni++) if (!(PLANTS[all[ni]] && PLANTS[all[ni]].mushroom)) allNM.push(all[ni]);
+    for (var l2 = 0; l2 < legal.length; l2++) if (!(PLANTS[legal[l2]] && PLANTS[legal[l2]].mushroom)) legalNM.push(legal[l2]);
+    if (allNM.length) return drawFrom(allNM, legalNM);
+  }
+  return drawFrom(all, legal);
 }
 
 function pickConveyorPlant() {
-  return pickPoolPlant(conveyorPlantPool(), run && run.cards);
+  return pickPoolPlant(conveyorPlantPool(), run && run.cards, CLASSIC_MAPS[(run && run.mapKey) || 'day'] || CLASSIC_MAPS.day);
 }
 
 function addConveyorCard(x) {
@@ -1918,17 +2311,50 @@ function addConveyorCard(x) {
   });
 }
 
-function updateConveyor(dt) {
-  var conv = state.conveyor;
-  if (!conv) return;
+/* ---- 砸罐模式：顶部传送带（砸出植物罐 → 送一张免费卡上带） ---- */
+var VASE_BELT_MAX = 7;
+function makeVaseBeltCard(key, x) {
+  return { key: key, cd: 0, cdMax: 1, free: true, conveyor: true, settled: false, x: x };
+}
+function addVaseBeltCard(key) {
+  if (!state.vaseQueue) state.vaseQueue = [];
+  if (state.cards.length >= VASE_BELT_MAX) { state.vaseQueue.push(key); return false; }
+  state.cards.push(makeVaseBeltCard(key, CARD_X0 + state.cards.length * CARD_STEP + 86));
+  return true;
+}
+function vaseBeltPull() {
+  if (!state.vaseQueue) return;
+  while (state.vaseQueue.length && state.cards.length < VASE_BELT_MAX) {
+    var k = state.vaseQueue.shift();
+    state.cards.push(makeVaseBeltCard(k, CARD_X0 + state.cards.length * CARD_STEP + 86));
+  }
+}
+function updateVaseBelt(dt) {
+  updateBeltLayout(dt);
+  // 传送带上的卡片不足以放下时，从排队中补上
+  if (state.cards.length < VASE_BELT_MAX) vaseBeltPull();
+}
+
+/* 传送带卡片排列（传送带战斗 / 砸罐传送带共用） */
+function updateBeltLayout(dt) {
   for (var i = 0; i < state.cards.length; i++) {
     var card = state.cards[i];
     if (card.x === undefined) card.x = CARD_X0 + i * CARD_STEP;
     var tx = CARD_X0 + i * CARD_STEP;
     var dx = tx - card.x;
     if (Math.abs(dx) < 6) { card.x = tx; card.settled = true; }
-    else { card.x += dx * Math.min(1, dt * 6); card.settled = false; }
+    else {
+      card.x += dx * Math.min(1, dt * 6);
+      if (Math.abs(tx - card.x) < 6) { card.x = tx; card.settled = true; }
+      else card.settled = false;
+    }
   }
+}
+
+function updateConveyor(dt) {
+  var conv = state.conveyor;
+  if (!conv) return;
+  updateBeltLayout(dt);
   conv.timer -= dt;
   if (conv.timer <= 0) {
     if (state.cards.length < 7) {
@@ -1941,10 +2367,12 @@ function updateConveyor(dt) {
 }
 
 function rogueWin() {
+  run.inBattle = false;
+  run.nodeDone = true;
   var diff = run.difficulty || 'normal';
   var reward = diff === 'hard' ? 120 : (diff === 'boss' ? 300 : 60);
   reward += (state.rc && state.rc.winBonus) || 0;
-  reward = Math.round(reward * runRelicMul('coinMul'));
+  reward = Math.round(reward * runRelicMul('coinMul') * rogueTierCoinMul());
   run.coins += reward;
   run.totalKills += state.kills;
   run.lastReward = reward;
@@ -1953,6 +2381,13 @@ function rogueWin() {
   if (diff === 'boss') {
     achAdd('rogueClears', 1);
     if (run.doubleBoss) achAdd('dualBossKills', 1);
+    // 通关当前梯度解锁下一梯度
+    if ((run.tier || 0) > 0) {
+      achAdd('tierClears', 1);
+      achMax('tierMaxClear', run.tier || 0);
+    }
+    var nextTier = Math.min(ROGUE_TIER_MAX, (run.tier || 0) + 1);
+    if (nextTier > rogueTierMaxUnlocked()) { meta.rogueTierMax = nextTier; saveMeta(); }
   }
   checkAchievements();
   addRogueScore(diff === 'hard' ? 'elite' : (diff === 'boss' ? 'boss' : 'battle'));
@@ -1965,7 +2400,6 @@ function rogueWin() {
 
   if (diff === 'boss') {
     run.cleared = true;
-    clearRogueSave();
     state.banner = null;
     sfx('win');
     if (run.pendingGrants > 0) { openMetaChoice('rogue_over'); return; }
@@ -1982,9 +2416,11 @@ function rogueWin() {
 }
 
 function rogueFail() {
+  run.inBattle = false;
+  run.nodeDone = false;
   run.failed = true;
   clearRogueSave();
-  achMax('rogueLayerMax', (run.layer || 0) + 1);
+  achMax('rogueLayerMax', rogueAbsLayer() + 1);
   checkAchievements();
   run.eventBattle = null;
   run.totalKills += state.kills;
@@ -2023,7 +2459,7 @@ var REWARD_PLANT_CHANCE = { normal: 0.35, hard: 0.55 };
 function rollRogueRewardChoices(tier) {
   var picks = rollRelicChoices(tier);
   var chance = tier === 'hard' ? REWARD_PLANT_CHANCE.hard : REWARD_PLANT_CHANCE.normal;
-  if (run.cards.length < ROGUE_MAX_CARDS && Math.random() < chance) {
+  if (run.cards.length < rogueTierCardCap() && Math.random() < chance) {
     var pool = unlockedRoguePlants();
     if (pool.length) {
       var pid = pool[(Math.random() * pool.length) | 0];
@@ -2038,12 +2474,13 @@ function chooseRogueReward(i) {
   var ch = (i >= 0 && run.reward) ? run.reward.choices[i] : null;
   var msg = '';
   if (ch && typeof ch === 'object' && ch.kind === 'plant') {
-    if (run.cards.length >= ROGUE_MAX_CARDS) { run.coins += 40; msg = '卡槽已满，招募折算为 40 奶币'; }
+    if (run.cards.length >= rogueTierCardCap()) { run.coins += 40; msg = '卡槽已满，招募折算为 40 奶币'; }
     else msg = acquirePlant(ch.id);
   } else if (ch) msg = addRelic(ch);
   run.reward = null;
   run.layer++;
   run.difficulty = null;
+  run.curNode = null; run.nodeDone = false; run.inBattle = false;
   if (msg) state.banner = { text: msg, t: 0, dur: 2.2, color: '#FFE066' };
   goRogueMap();
   sfx('plant');
@@ -2064,7 +2501,7 @@ function addRelic(id) {
   checkAchievements();
   if (def.recruit) {
     if (run.cards.indexOf(def.recruit) < 0) {
-      if (run.cards.length >= ROGUE_MAX_CARDS) {
+      if (run.cards.length >= rogueTierCardCap()) {
         run.coins += 40;
         msg = '获得「' + def.name + '」（卡槽已满，折算 40 奶币）';
       } else {
@@ -2083,10 +2520,10 @@ function addRelicMaybe(id) {
 
 function acquirePlant(key) {
   if (!key || run.cards.indexOf(key) >= 0) return '';
-  if (run.cards.length >= ROGUE_MAX_CARDS) return '';
+  if (run.cards.length >= rogueTierCardCap()) return '';
   run.cards.push(key);
   unlockCodex('plant', key);
-  return '招募「' + PLANTS[key].name + '」（卡槽 ' + run.cards.length + '/' + ROGUE_MAX_CARDS + '）';
+  return '招募「' + PLANTS[key].name + '」（卡槽 ' + run.cards.length + '/' + rogueTierCardCap() + '）';
 }
 
 function unlockedRoguePlants() {
@@ -2098,7 +2535,7 @@ function unlockedRoguePlants() {
 }
 
 function acquireRandomPlant() {
-  if (run.cards.length >= ROGUE_MAX_CARDS) { run.coins += 30; return '卡槽已满（' + ROGUE_MAX_CARDS + '/' + ROGUE_MAX_CARDS + '），折算 30 奶币'; }
+  if (run.cards.length >= rogueTierCardCap()) { run.coins += 30; return '卡槽已满（' + rogueTierCardCap() + '/' + rogueTierCardCap() + '），折算 30 奶币'; }
   var pool = unlockedRoguePlants();
   if (!pool.length) { run.coins += 30; return '植物已集齐，返还 30 奶币'; }
   return acquirePlant(pool[(Math.random() * pool.length) | 0]);
@@ -2120,7 +2557,7 @@ function acquireRandomRelic(kind) {
 }
 
 function openRogueEvent() {
-  run.event = EVENTS[(Math.random() * EVENTS.length) | 0];
+  if (!run.event) run.event = EVENTS[(Math.random() * EVENTS.length) | 0];
   if (run.event && run.event.id) unlockCodex('event', run.event.id);
   state.status = 'rogue_event';
   state.banner = null;
@@ -2145,13 +2582,14 @@ function pickEventOption(i) {
   }
   run.layer++;
   run.difficulty = null;
+  run.curNode = null; run.nodeDone = false; run.inBattle = false;
   if (msg) state.banner = { text: msg, t: 0, dur: 2.4, color: '#FFE066' };
   goRogueMap();
   sfx('hit');
 }
 
 function openRogueShop() {
-  run.shop = buildShop();
+  if (!run.shop) run.shop = buildShop();
   state.status = 'rogue_shop';
   state.banner = null;
   state.hover = null;
@@ -2185,9 +2623,9 @@ function buildShop() {
   var plants = unlockedRoguePlants();
   shuffleArr(plants);
   var plantN = 0;
-  if (run.cards.length < ROGUE_MAX_CARDS) {
+  if (run.cards.length < rogueTierCardCap()) {
     for (var pl = 0; pl < plants.length && plantN < 2; pl++) {
-      items.push({ kind: 'plant', id: plants[pl], price: ROGUE_PLANT_PRICE[plants[pl]] || 70, sold: false });
+      items.push({ kind: 'plant', id: plants[pl], price: Math.round((ROGUE_PLANT_PRICE[plants[pl]] || 70) * rogueTierPriceMul()), sold: false });
       plantN++;
     }
   }
@@ -2200,6 +2638,11 @@ function buildShop() {
   while (n + plantN < 4 && legendPool.length) {
     var lid2 = legendPool.pop();
     items.push({ kind: 'relic', id: lid2, price: relicPrice(RELICS[lid2]), sold: false });
+    n++;
+  }
+  if (plantN < 2 && n + plantN < 4 && pool.length > n) {
+    var d2 = RELICS[pool[n]];
+    items.push({ kind: 'relic', id: pool[n], price: relicPrice(d2), sold: false });
     n++;
   }
   // 除草机：肉鸽里的稀缺资源，商店限量供应 1 辆
@@ -2217,7 +2660,7 @@ function shopLayout(n) {
 function buyShopItem(i) {
   var it = run.shop.items[i];
   if (!it || it.sold) return;
-  if (it.kind === 'plant' && run.cards.length >= ROGUE_MAX_CARDS) { sfx('deny'); return; }
+  if (it.kind === 'plant' && run.cards.length >= rogueTierCardCap()) { sfx('deny'); return; }
   if (run.coins < it.price) { sfx('deny'); return; }
   run.coins -= it.price;
   it.sold = true;
@@ -2231,7 +2674,7 @@ function buyShopItem(i) {
 }
 
 function openRogueMowerShop() {
-  run.mowerShop = buildMowerShop();
+  if (!run.mowerShop) run.mowerShop = buildMowerShop();
   state.status = 'rogue_mshop';
   state.banner = null;
   state.hover = null;
@@ -2275,6 +2718,7 @@ function leaveMowerShop() {
   run.mowerShop = null;
   run.layer++;
   run.difficulty = null;
+  run.curNode = null; run.nodeDone = false; run.inBattle = false;
   addRogueScore('mower');
   goRogueMap();
   sfx('hit');
@@ -2284,6 +2728,7 @@ function leaveRogueShop() {
   run.shop = null;
   run.layer++;
   run.difficulty = null;
+  run.curNode = null; run.nodeDone = false; run.inBattle = false;
   addRogueScore('shop');
   goRogueMap();
   sfx('hit');
@@ -2311,48 +2756,258 @@ function deckCards(deck, rc) {
     var k = deck[i];
     if (!PLANTS[k]) continue;
     unlockCodex('plant', k);
-    out.push({ key: k, cd: 0, cdMax: PLANTS[k].cd * ((rc && rc.cdMul) || 1) });
+    var tCd = (state && state.mode === 'rogue') ? rogueTierCdMul() : 1;
+    out.push({ key: k, cd: 0, cdMax: PLANTS[k].cd * ((rc && rc.cdMul) || 1) * tCd });
   }
   return out;
 }
 
 /* ============================== 我是僵尸 ============================== */
 var IZ_BRAIN_X = 962;
+var IZ_CARD_W = 62, IZ_CARD_H = 68, IZ_CARD_STEP = 68;
+var IZ_CARDS = [
+  { type: 'normal',     name: '普通僵尸',   cost: 50,  desc: '便宜的基础僵尸' },
+  { type: 'cone',       name: '路障僵尸',   cost: 75,  desc: '戴路障，更能扛' },
+  { type: 'newspaper',  name: '读报僵尸',   cost: 100, desc: '报纸被打碎后暴怒加速' },
+  { type: 'polevault',  name: '撑杆跳僵尸', cost: 125, desc: '撑杆跳过第一株植物' },
+  { type: 'bucket',     name: '铁桶僵尸',   cost: 150, desc: '铁桶护甲，非常耐打' },
+  { type: 'football',   name: '橄榄球僵尸', cost: 200, desc: '橄榄球头盔 + 高移速' },
+  { type: 'gargantuar', name: '巨人僵尸',   cost: 275, desc: '巨人僵尸：血厚、啃食极快' }
+];
 var IZ_CFG = {
   budget: 375,
   hpMul: 0.3,      // 植物血量缩放，让啃食节奏更快
   dpsMul: 3.0,     // 僵尸啃食速度倍率
   speedMul: 1.3,   // 僵尸前进速度倍率
-  cards: [
-    { type: 'normal',    cost: 50 },
-    { type: 'cone',      cost: 75 },
-    { type: 'newspaper', cost: 100 },
-    { type: 'bucket',    cost: 125 },
-    { type: 'football',  cost: 175 }
-  ]
+  cards: IZ_CARDS
 };
-// 固定关卡：每行最右的脑子都要吃掉
-var IZ_STAGE = [
-  [0, 5, 'wallnut'], [0, 7, 'wallnut'],
-  [1, 5, 'peashooter'], [1, 7, 'wallnut'],
-  [2, 5, 'tallnut'],
-  [3, 4, 'wallnut'], [3, 6, 'peashooter'],
-  [4, 5, 'peashooter'], [4, 7, 'wallnut']
-];
 
-function startIzombie() {
+/* 6 个关卡：阵型 / 地图 / 初始阳光逐步升级，通关解锁下一关 */
+var IZ_LEVELS = [
+  {
+    name: '前院初试', mapKey: 'day', budget: 375, tip: '普通 + 路障就能拿下',
+    plants: [
+      [0, 5, 'wallnut'], [0, 7, 'wallnut'],
+      [1, 5, 'peashooter'], [1, 7, 'wallnut'],
+      [2, 5, 'tallnut'],
+      [3, 4, 'wallnut'], [3, 6, 'peashooter'],
+      [4, 5, 'peashooter'], [4, 7, 'wallnut']
+    ]
+  },
+  {
+    name: '向日花田', mapKey: 'day', budget: 450, tip: '向日葵会产阳光，别放过',
+    plants: [
+      [0, 2, 'sunflower'], [0, 5, 'wallnut'], [0, 7, 'wallnut'],
+      [1, 2, 'sunflower'], [1, 5, 'peashooter'], [1, 7, 'wallnut'],
+      [2, 4, 'wallnut'], [2, 7, 'peashooter'],
+      [3, 2, 'sunflower'], [3, 5, 'wallnut'],
+      [4, 5, 'repeater'], [4, 7, 'wallnut']
+    ]
+  },
+  {
+    name: '寒冰防线', mapKey: 'day', budget: 700, tip: '寒冰射手会减速，注意节奏',
+    plants: [
+      [0, 4, 'wallnut'], [0, 7, 'snowpea'],
+      [1, 4, 'wallnut'], [1, 7, 'peashooter'],
+      [2, 4, 'tallnut'], [2, 7, 'snowpea'],
+      [3, 4, 'wallnut'], [3, 7, 'repeater'],
+      [4, 4, 'wallnut'], [4, 7, 'peashooter'], [4, 8, 'wallnut']
+    ]
+  },
+  {
+    name: '寒夜前院', mapKey: 'night', budget: 750, tip: '夜色里火力更猛，撑杆很好用',
+    plants: [
+      [0, 3, 'sunflower'], [0, 6, 'peashooter'], [0, 8, 'wallnut'],
+      [1, 4, 'wallnut'], [1, 6, 'cactus'],
+      [2, 3, 'wallnut'], [2, 6, 'snowpea'], [2, 8, 'tallnut'],
+      [3, 3, 'sunflower'], [3, 6, 'repeater'],
+      [4, 4, 'wallnut'], [4, 6, 'peashooter'], [4, 8, 'wallnut']
+    ]
+  },
+  {
+    name: '屋顶强攻', mapKey: 'roof', budget: 800, tip: '机枪射手扫射，巨人开路',
+    plants: [
+      [0, 4, 'wallnut'], [0, 6, 'repeater'],
+      [1, 4, 'wallnut'], [1, 6, 'peashooter'],
+      [2, 3, 'tallnut'], [2, 6, 'snowpea'],
+      [3, 4, 'wallnut'], [3, 6, 'peashooter'],
+      [4, 4, 'wallnut'], [4, 6, 'gatlingpea']
+    ]
+  },
+  {
+    name: '终局巨人墙', mapKey: 'day', budget: 900, tip: '双排高坚果 + 机枪，孤注一掷',
+    plants: [
+      [0, 3, 'wallnut'], [0, 6, 'snowpea'], [0, 8, 'wallnut'],
+      [1, 3, 'wallnut'], [1, 6, 'repeater'], [1, 8, 'wallnut'],
+      [2, 3, 'tallnut'], [2, 6, 'gatlingpea'], [2, 8, 'tallnut'],
+      [3, 3, 'wallnut'], [3, 6, 'snowpea'], [3, 8, 'wallnut'],
+      [4, 3, 'wallnut'], [4, 6, 'repeater'], [4, 8, 'wallnut']
+    ]
+  }
+];
+var IZ_STAGE = IZ_LEVELS[0].plants;
+var izLevelIdx = 0;
+
+function izLevelUnlocked(i) {
+  if (i <= 0) return true;
+  if (i < 0 || i >= IZ_LEVELS.length) return false;
+  return !!(meta && meta.izCleared && (meta.izCleared[i] || meta.izCleared[i - 1]));
+}
+function izClearedCount() {
+  var n = 0;
+  if (meta && meta.izCleared) for (var i = 0; i < IZ_LEVELS.length; i++) if (meta.izCleared[i]) n++;
+  return n;
+}
+
+var BTN_IZ_BACK = { x: 42, y: 556, w: 170, h: 48 };
+var BTN_IZ_NEXT = { x: W / 2 - 140, y: 342, w: 280, h: 56 };
+function izLevelCardRect(i) {
+  var cw = 292, ch = 200, gap = 20, sx = 42, y0 = 116, rowH = 214;
+  return { x: sx + (i % 3) * (cw + gap), y: y0 + Math.floor(i / 3) * rowH, w: cw, h: ch };
+}
+function openIzSelect() {
+  state.status = 'iz_select';
+  state.hover = null;
+  state.selected = null;
+  sfx('hit');
+}
+function handleIzSelectDown(x, y) {
+  if (inRect(x, y, BTN_IZ_BACK)) { goMenu(); return; }
+  for (var i = 0; i < IZ_LEVELS.length; i++) {
+    if (inRect(x, y, izLevelCardRect(i))) {
+      if (!izLevelUnlocked(i)) { sfx('deny'); return; }
+      startIzombie(i);
+      return;
+    }
+  }
+}
+function drawIzSelect() {
+  var bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#1A1024');
+  bg.addColorStop(0.55, '#241636');
+  bg.addColorStop(1, '#120B1C');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 30px ' + FONT;
+  ctx.fillStyle = '#FF9AC8';
+  ctx.fillText('我是僵尸 · 关卡选择', 42, 36);
+  ctx.font = '15px ' + FONT;
+  ctx.fillStyle = 'rgba(240,230,255,0.72)';
+  ctx.fillText('扮演僵尸：点上方卡片选兵，再点草坪派僵尸，吃掉每一行最右的脑子。通关解锁下一关！', 42, 72);
+
+  for (var i = 0; i < IZ_LEVELS.length; i++) {
+    var lv = IZ_LEVELS[i];
+    var r = izLevelCardRect(i);
+    var unlocked = izLevelUnlocked(i);
+    var cleared = !!(meta && meta.izCleared && meta.izCleared[i]);
+    var hov = unlocked && state.hover && inRect(state.hover.x, state.hover.y, r);
+
+    roundRect(ctx, r.x, r.y, r.w, r.h, 16);
+    var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+    if (!unlocked) { g.addColorStop(0, '#2A2A36'); g.addColorStop(1, '#1A1A24'); }
+    else if (cleared) { g.addColorStop(0, '#2A4A3A'); g.addColorStop(1, '#16281E'); }
+    else { g.addColorStop(0, hov ? '#3E2A5A' : '#2C2140'); g.addColorStop(1, '#180F26'); }
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = hov ? 4 : 2.5;
+    ctx.strokeStyle = !unlocked ? 'rgba(140,140,160,0.35)' : (cleared ? '#7BD44A' : (hov ? '#FFE27A' : 'rgba(255,154,200,0.55)'));
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 15px ' + FONT;
+    ctx.fillStyle = !unlocked ? 'rgba(200,200,215,0.45)' : '#FFD8EC';
+    ctx.fillText('第 ' + (i + 1) + ' 关', r.x + 18, r.y + 26);
+    ctx.font = 'bold 23px ' + FONT;
+    ctx.fillStyle = !unlocked ? 'rgba(220,220,235,0.5)' : '#FFE9A8';
+    ctx.fillText(lv.name, r.x + 18, r.y + 56);
+    ctx.font = '13px ' + FONT;
+    ctx.fillStyle = unlocked ? 'rgba(240,230,255,0.78)' : 'rgba(200,200,215,0.4)';
+    var mapNm = (CLASSIC_MAPS[lv.mapKey] && CLASSIC_MAPS[lv.mapKey].name) || '白天前院';
+    ctx.fillText(mapNm + ' · 初始阳光 ' + lv.budget + ' · 植物 ' + lv.plants.length + ' 株', r.x + 18, r.y + 82);
+
+    // 植物预览（最多 5 种）
+    var shown = {}, shownN = 0;
+    for (var pi = 0; pi < lv.plants.length && shownN < 5; pi++) {
+      var pk = lv.plants[pi][2];
+      if (shown[pk]) continue;
+      shown[pk] = 1;
+      ctx.save();
+      ctx.translate(r.x + 34 + shownN * 54, r.y + 132);
+      ctx.scale(0.42, 0.42);
+      ctx.globalAlpha = unlocked ? 1 : 0.35;
+      drawPlantShape(pk, state.menuT, null);
+      ctx.restore();
+      shownN++;
+    }
+
+    if (cleared) {
+      ctx.font = 'bold 14px ' + FONT;
+      ctx.fillStyle = '#9AF0BC';
+      ctx.textAlign = 'right';
+      ctx.fillText('\u2713 已通关', r.x + r.w - 16, r.y + 26);
+    }
+    if (!unlocked) {
+      drawLockIcon(r.x + r.w / 2, r.y + r.h / 2 + 6, 46, '#B9B0D0');
+      ctx.font = 'bold 14px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(220,215,235,0.8)';
+      ctx.fillText('通关上一关解锁', r.x + r.w / 2, r.y + r.h - 22);
+    } else if (hov) {
+      ctx.font = 'bold 14px ' + FONT;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FFF3C4';
+      ctx.fillText('点击开始', r.x + r.w - 16, r.y + r.h - 20);
+    } else {
+      ctx.font = '12px ' + FONT;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(255,230,200,0.55)';
+      ctx.fillText(lv.tip || '', r.x + r.w - 16, r.y + r.h - 20);
+    }
+  }
+
+  var b = BTN_IZ_BACK;
+  var bh = state.hover && inRect(state.hover.x, state.hover.y, b);
+  roundRect(ctx, b.x, b.y, b.w, b.h, 14);
+  ctx.fillStyle = bh ? '#5A4A8A' : '#3A3060';
+  ctx.fill();
+  ctx.strokeStyle = bh ? '#FFE27A' : 'rgba(200,180,255,0.5)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.font = 'bold 19px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#F0E8FF';
+  ctx.fillText('返回主菜单', b.x + b.w / 2, b.y + b.h / 2 + 1);
+
+  ctx.font = '15px ' + FONT;
+  ctx.fillStyle = 'rgba(240,230,255,0.65)';
+  ctx.textAlign = 'right';
+  ctx.fillText('已通关 ' + izClearedCount() + ' / ' + IZ_LEVELS.length, W - 46, 584);
+  drawBanner();
+}
+
+function startIzombie(lv) {
+  if (lv === undefined || lv === null) lv = 0;
+  lv = Math.max(0, Math.min(IZ_LEVELS.length - 1, lv | 0));
+  if (!izLevelUnlocked(lv)) lv = 0;
+  izLevelIdx = lv;
   newGame('izombie');
   state.status = 'playing';
-  state.banner = { text: '我是僵尸：派僵尸吃掉所有脑子！', t: 0, dur: 2.8, color: '#FF9AC8' };
   state.hover = null;
   sfx('wave');
 }
 
 function updateIzPlant(p, def, dt, st) {
+  if (p.dead) return;
   p.anim += dt;
   if (p.hurt > 0) p.hurt -= dt;
   if (p.recoil > 0) p.recoil -= dt;
   if (p.pop > 0) p.pop -= dt;
+  // 向日葵：在我是僵尸里不自行产阳光，改为每损失 10% 血量掉 1 个阳光（巨人砸扁一次掉满 10 个）
+  if (def.kind === 'sun') return;
   // 只有射手类植物会反击：朝左发射奶豆
   if (def.kind === 'shooter' && def.dmg) {
     p.timer -= dt;
@@ -2377,6 +3032,21 @@ function updateIzPlant(p, def, dt, st) {
   }
 }
 
+/* 我是僵尸：向日奶掉阳光（每损失 10% 血量 1 个；巨人砸扁一次掉满 10 个） */
+function izDropSun(p, n, z) {
+  if (!(n > 0)) return;
+  var val = (PLANTS[p.type] && PLANTS[p.type].amt) || 25;
+  for (var i = 0; i < n; i++) {
+    state.suns.push({
+      x: p.x + rand(-16, 16), y: p.y - 20 + rand(-8, 8),
+      tx: p.x + rand(-50, 50), ty: p.y + rand(-12, 34),
+      value: val, phase: Math.random() * 10, life: 12, state: 'pop'
+    });
+  }
+  addFloat(p.x, p.y - 44, '+' + n + ' 阳光', '#FFE066');
+  sfx('plant');
+}
+
 function updateIzombieZombies(dt) {
   var st = state;
   var alive = [];
@@ -2387,9 +3057,23 @@ function updateIzombieZombies(dt) {
       if (z.dyingT < 0.7) alive.push(z);
       continue;
     }
+    // 撑杆跳：正在跳过一株植物
+    if (z.vaultT > 0) {
+      z.vaultT -= dt;
+      var vk = 1 - Math.max(0, z.vaultT) / (z.vaultDur || 0.45);
+      z.x = z.vaultFrom + (z.vaultTo - z.vaultFrom) * Math.min(1, vk);
+      z.eating = false;
+      if (z.vaultT <= 0) { z.vaultT = 0; z.x = z.vaultTo; }
+      alive.push(z);
+      continue;
+    }
     if (z.stun > 0) { z.stun -= dt; alive.push(z); continue; }
     if (z.slowT > 0) z.slowT -= dt;
     if (z.hitFlash > 0) z.hitFlash -= dt;
+    if (z.type === 'newspaper' && z.enraged && !z.izEnrageShown) {
+      z.izEnrageShown = true;
+      addFloat(z.x, cellY(z.row) - 66, '暴怒！', '#FF6A4A');
+    }
 
     // 找右侧接触的植物（最靠左那株）
     var target = null;
@@ -2400,11 +3084,43 @@ function updateIzombieZombies(dt) {
         if (!target || p.x < target.x) target = p;
       }
     }
+    if (target && z.jumps > 0) {
+      // 撑杆跳：直接越过这一株
+      z.jumps--;
+      z.vaultDur = 0.45;
+      z.vaultT = 0.45;
+      z.vaultFrom = z.x;
+      z.vaultTo = Math.min(IZ_BRAIN_X - 40, target.x + 48);
+      z.eating = false;
+      addFloat(z.x + 10, cellY(z.row) - 60, z.type === 'polevault' ? '撑杆跳过！' : '跳过！', '#FFE066');
+      sfx('hit');
+      alive.push(z);
+      continue;
+    }
     if (target) {
       z.eating = true;
       target.hp -= z.dps * IZ_CFG.dpsMul * dt;
       if (target.hurt < 0.06) target.hurt = 0.06;
       if (Math.random() < dt * 5) spawnParticles(target.x, target.y - 6, 1, '#B8E986', 50, 200);
+      // 向日奶：每损失 10% 血量掉 1 个阳光；被巨人砸扁直接掉满 10 个
+      var tdef = PLANTS[target.type];
+      if (tdef && tdef.kind === 'sun') {
+        var given = target.izSunStage || 0;
+        var stageNow = Math.floor(((target.maxHp - target.hp) + 1e-6) / (target.maxHp * 0.1));
+        if (stageNow > 10) stageNow = 10;
+        if (stageNow < 0) stageNow = 0;
+        var giantCrush = (target.hp <= 0 && z.type === 'gargantuar');
+        if (giantCrush) {
+          // 巨人砸扁：一次掉满 10 个
+          if (given < 10) achAdd('izGiantCrush', 1);
+          stageNow = 10;
+        }
+        if (stageNow > given) {
+          target.izSunStage = stageNow;
+          izDropSun(target, stageNow - given, z);
+          if (giantCrush) checkAchievements();
+        }
+      }
       if (target.hp <= 0) {
         target.dead = true;
         spawnParticles(target.x, target.y, 10, '#FFD54A');
@@ -2430,20 +3146,35 @@ function updateIzombieZombies(dt) {
   st.zombies = alive;
   if (st.status === 'playing' && st.zombies.length === 0 && st.iz.brains.some(function (b) { return b; })) {
     var minCost = 99999;
-    for (var ci = 0; ci < IZ_CFG.cards.length; ci++) minCost = Math.min(minCost, IZ_CFG.cards[ci].cost);
-    if (st.sun < minCost) lose();
+    for (var ci = 0; ci < IZ_CARDS.length; ci++) minCost = Math.min(minCost, IZ_CARDS[ci].cost);
+    if (st.sun < minCost) {
+      // 场上还有未收集的阳光 → 仍有翻盘机会（向日葵需要靠僵尸啃掉才会掉阳光）
+      if (st.suns.length === 0) lose();
+    }
   }
 }
 
 function handleIzombieDown(x, y) {
+  // 0. 收集向日葵产出的阳光
+  for (var si2 = state.suns.length - 1; si2 >= 0; si2--) {
+    var s = state.suns[si2];
+    if (s.state === 'collect') continue;
+    var sdx = x - s.x, sdy = y - s.y;
+    if (sdx * sdx + sdy * sdy < 42 * 42) {
+      collectSun(s);
+      achAdd('izSuns', 1);
+      checkAchievements();
+      return;
+    }
+  }
   if (y < TOP_H) {
     if (inRect(x, y, BTN_EXIT_TOP)) { goMenu(); return; }
     if (inRect(x, y, BTN_PAUSE)) { state.status = 'paused'; return; }
     if (inRect(x, y, BTN_MUTE)) { muted = !muted; return; }
-    if (x >= CARD_X0 && x <= CARD_X0 + IZ_CFG.cards.length * CARD_STEP) {
-      var slot = Math.floor((x - CARD_X0) / CARD_STEP);
-      if (slot >= 0 && slot < IZ_CFG.cards.length) {
-        var card = IZ_CFG.cards[slot];
+    if (x >= CARD_X0 && x <= CARD_X0 + IZ_CARDS.length * IZ_CARD_STEP) {
+      var slot = Math.floor((x - CARD_X0) / IZ_CARD_STEP);
+      if (slot >= 0 && slot < IZ_CARDS.length) {
+        var card = IZ_CARDS[slot];
         if (state.sun < card.cost) { sfx('deny'); return; }
         state.iz.sel = (state.iz.sel === slot) ? null : slot;
         sfx('hit');
@@ -2455,21 +3186,26 @@ function handleIzombieDown(x, y) {
   if (x < GRID_X - 20 || x > GRID_R || y < GRID_Y || y > GRID_B) return;
   var row = Math.floor((y - GRID_Y) / CELL_H);
   if (row < 0 || row >= ROWS) return;
-  var c = IZ_CFG.cards[state.iz.sel];
+  var c = IZ_CARDS[state.iz.sel];
   if (!c || state.sun < c.cost) { sfx('deny'); return; }
   state.sun -= c.cost;
   state.iz.sel = null;
   var z = spawnZombie(row, c.type, GRID_X + 8);
+  if (c.type === 'gargantuar') z.dps = 140;
+  if (c.type === 'polevault') z.jumps = Math.max(1, z.jumps || 0);
   z.stun = 0.25;
   spawnParticles(GRID_X + 8, cellY(row) - 6, 8, '#C9784A', 80, 160);
-  addFloat(GRID_X + 40, cellY(row) - 48, "出发！", '#FFE066');
+  addFloat(GRID_X + 40, cellY(row) - 48, '出发！', '#FFE066');
   sfx('plant');
 }
 
 function newGame(mode) {
   mode = mode || 'adventure';
+  // 倍速只在当前这一场战斗内生效：每场战斗（含肉鸽进入下一层）开始时重置为 1×
+  gameSpeed = 1;
   if (mode !== 'rogue') run = null;
-  var mapKey = (mode === 'rogue') ? ((run && run.mapKey) || 'day') : (mode === 'izombie' ? 'day' : (classicMap || 'day'));
+  var izLv0 = (mode === 'izombie') ? (IZ_LEVELS[izLevelIdx] || IZ_LEVELS[0]) : null;
+  var mapKey = (mode === 'rogue') ? ((run && run.mapKey) || 'day') : (izLv0 ? izLv0.mapKey : (classicMap || 'day'));
   var M = CLASSIC_MAPS[mapKey] || CLASSIC_MAPS.day;
   unlockCodex('map', M.key);
   setGridRows(M.rows);
@@ -2504,9 +3240,19 @@ function newGame(mode) {
     shake: 0,
     kills: 0,
     vaseRogue: false, bowlBattle: false, conveyorBattle: false,
+    vaseBelt: false, vaseQueue: [],
     bowl: null, bowlSel: -1, conveyor: null,
+    graves: [],
     classic: { mapKey: M.key, map: M, water: M.water.slice(), night: M.night, fog: M.fog, roof: M.roof }
   };
+  // 夜晚关卡生成墓碑（墓碑吞奶者可清除）
+  if (M.night && (mode === 'adventure' || mode === 'boss')) {
+    var gpos = M.rows >= 6 ? [[1, 0], [4, 1], [2, 4], [6, 5], [7, 0]] : [[1, 1], [4, 0], [2, 3], [6, 2], [7, 4]];
+    for (var gi = 0; gi < gpos.length; gi++) {
+      if (M.water.indexOf(gpos[gi][1]) >= 0) continue;
+      state.graves.push({ row: gpos[gi][1], col: gpos[gi][0], x: cellX(gpos[gi][0]), y: cellY(gpos[gi][1]) });
+    }
+  }
   for (var r = 0; r < ROWS; r++) {
     state.mowers.push({ row: r, x: 16, state: 'idle', spin: 0, count: 1 });
   }
@@ -2522,6 +3268,8 @@ function newGame(mode) {
   } else if (mode === 'vase') {
     state.sun = 0;
     state.cards = [];
+    state.vaseBelt = true;
+    state.vaseQueue = [];
     state.waves = [];
     state.mowers = [];
     state.sunTimer = 1e9;
@@ -2529,27 +3277,29 @@ function newGame(mode) {
     state.vaseTotal = state.vases.length;
     state.banner = { text: '砸开罐子，小心僵尸！', t: 0, dur: 2.6, color: '#FFE066' };
   } else if (mode === 'izombie') {
+    var lv = IZ_LEVELS[izLevelIdx] || IZ_LEVELS[0];
     state.mowers = [];
-    state.sun = IZ_CFG.budget;
+    state.sun = lv.budget;
     state.sunTimer = 1e9;
     state.cards = [];
     state.waves = [];
     state.waveIndex = -1;
     state.waveCountdown = 1e9;
-    state.iz = { sel: null, brains: [] };
+    state.iz = { sel: null, brains: [], level: izLevelIdx };
     for (var rb = 0; rb < ROWS; rb++) state.iz.brains.push(true);
-    for (var si = 0; si < IZ_STAGE.length; si++) {
-      var it = IZ_STAGE[si];
+    for (var si = 0; si < lv.plants.length; si++) {
+      var it = lv.plants[si];
       var ip = createPlant(it[2], it[1], it[0]);
       var ihp = Math.max(50, Math.round(ip.maxHp * IZ_CFG.hpMul));
       ip.maxHp = ihp; ip.hp = ihp;
       if (ip.timer == null) ip.timer = 0.4;
+      if (PLANTS[ip.type] && PLANTS[ip.type].kind === 'sun') ip.izSunStage = 0;
     }
-    state.banner = { text: '我是僵尸：派僵尸吃掉所有脑子！', t: 0, dur: 2.8, color: '#FF9AC8' };
+    state.banner = { text: '我是僵尸 · 第 ' + (izLevelIdx + 1) + ' 关「' + lv.name + '」', t: 0, dur: 2.8, color: '#FF9AC8' };
   } else if (mode === 'rogue') {
     // 肉鸽：卡组来自 run.cards，波次来自难度与层数，地图按战斗随机
     state.cards = deckCards(run.cards, rc);
-    state.sun = Math.max(0, 350 + rc.sunStart);
+    state.sun = Math.max(0, 350 + rc.sunStart + rogueTierSunDelta());
     state.waveCountdown = 20;
     state.difficulty = run.difficulty;
     // 肉鸽没有默认除草机：全部是空槽位，靠库存部署
@@ -2570,7 +3320,7 @@ function newGame(mode) {
     if (run.difficulty === 'vase') setupRogueVaseBattle();
     else if (run.difficulty === 'bowling') setupRogueBowlingBattle();
     else if (run.difficulty === 'conveyor') setupRogueConveyorBattle();
-    else { state.waves = run.difficulty ? buildRogueWaves(run.difficulty, run.layer) : []; state.waveIndex = -1; }
+    else { state.waves = run.difficulty ? buildRogueWaves(run.difficulty, rogueDiffLayer()) : []; state.waveIndex = -1; }
   } else {
     // 冒险模式：自选地图 + 卡组，12 波僵尸，最终波僵尸大王
     var deck = (classicDeck && classicDeck.length) ? classicDeck : CLASSIC_DEFAULT_DECK;
@@ -2694,6 +3444,10 @@ function createPlant(key, col, row) {
     pop: 0
   };
   if (def.cls) classicInitPlant(p, def);
+  if (state.mode === 'rogue' && run && run.tier > 0) {
+    var tHpMul = rogueTierPlantHpMul();
+    if (tHpMul !== 1) { p.hp *= tHpMul; p.maxHp *= tHpMul; }
+  }
   if (key === 'sun') p.timer = 5;
   else if (key === 'shooter' || key === 'ice' || key === 'double') p.timer = 0.3;
   else if (key === 'cannon') p.timer = 1.2;
@@ -2708,34 +3462,23 @@ function spendCard(card, def) {
     if (idx >= 0) state.cards.splice(idx, 1);
     return;
   }
+  if (card.free) {
+    var fi = state.cards.indexOf(card);
+    if (fi >= 0) state.cards.splice(fi, 1);
+    if (state.vaseBelt) {
+      if (card.conveyor) { achAdd('vaseBeltPlants', 1); checkAchievements(); }
+      vaseBeltPull();
+    }
+    return;
+  }
   state.sun -= def.cost;
-  card.cd = def.cd * ((state.rc && state.rc.cdMul) || 1);
-}
-
-function canPlantAt(col, row, key) {
-  var def = PLANTS[key];
-  if (!def) return false;
-  var existing = null;
-  for (var i = 0; i < state.plants.length; i++) {
-    if (state.plants[i].col === col && state.plants[i].row === row && !state.plants[i].dead) { existing = state.plants[i]; break; }
-  }
-  if (def.cls) {
-    var water = isWaterCell(col, row);
-    var aquatic = !!def.aquatic;
-    if (key === 'waterpot' && water) return false;
-    if (key === 'pumpkin' && existing && existing.type !== 'pumpkin' && !existing.pumpkinHp) return true;
-    if (water && !aquatic && !(existing && existing.type === 'lilypad')) return false;
-    if (!water && aquatic && !(existing && existing.type === 'waterpot')) return false;
-    if (existing && existing.type === 'pumpkin' && key !== 'pumpkin') return true;
-    if (existing && (existing.type === 'lilypad' || existing.type === 'waterpot') && key !== existing.type) return true;
-  }
-  return !existing;
+  card.cd = def.cd * ((state.rc && state.rc.cdMul) || 1) * ((state.mode === 'rogue') ? rogueTierCdMul() : 1);
 }
 
 function tryPlant(col, row, key) {
   var def = PLANTS[key];
   var card = null;
-  if (state.conveyorBattle) {
+  if (state.conveyorBattle || state.vaseBelt) {
     for (var ci0 = 0; ci0 < state.cards.length; ci0++) {
       if (state.cards[ci0].key === key && state.cards[ci0].settled) { card = state.cards[ci0]; break; }
     }
@@ -2744,19 +3487,49 @@ function tryPlant(col, row, key) {
     for (var ci = 0; ci < state.cards.length; ci++) {
       if (state.cards[ci].key === key) { card = state.cards[ci]; break; }
     }
-    if (!card || state.sun < def.cost || card.cd > 0) { sfx('deny'); return; }
+    if (!card || card.cd > 0 || (!card.free && state.sun < def.cost)) { sfx('deny'); return; }
   }
   var existing = null;
   for (var i = 0; i < state.plants.length; i++) {
     if (state.plants[i].col === col && state.plants[i].row === row && !state.plants[i].dead) { existing = state.plants[i]; break; }
   }
+  // 墓碑：普通植物不能种，墓碑吞奶者可以清除
+  for (var gv = 0; gv < state.graves.length; gv++) {
+    var gg = state.graves[gv];
+    if (gg.col === col && gg.row === row) {
+      if (key === 'gravebuster') {
+        state.graves.splice(gv, 1);
+        spendCard(card, def);
+        state.selected = null;
+        spawnParticles(gg.x, gg.y, 14, '#B8C0CC', 120, 220);
+        addFloat(gg.x, gg.y - 36, '墓碑清除了！', '#D8F4FF');
+        sfx('shovel');
+        return;
+      }
+      sfx('deny');
+      addFloat(cellX(col), cellY(row) - 30, '墓碑挡着，先用墓碑吞奶者！', '#D8F4FF');
+      return;
+    }
+  }
   var cls = !!def.cls;
   if (cls) {
     var water = isWaterCell(col, row);
     var aquatic = !!def.aquatic;
+    var roof = !!(state.classic && state.classic.roof);
+    if (key === 'potatomine' && water) {
+      sfx('deny');
+      addFloat(cellX(col), cellY(row) - 30, '土豆奶不能种在水里！', '#BFE8FF');
+      return;
+    }
     if (key === 'waterpot' && water) {
       sfx('deny');
       addFloat(cellX(col), cellY(row) - 30, '奶盆只能放在陆地上！', '#BFE8FF');
+      return;
+    }
+    // 奶盆上只能种水生植物：陆生植物（含套壳的奶瓜头、花奶盆）不能种在水盆上
+    if (!water && existing && existing.type === 'waterpot' && !aquatic) {
+      sfx('deny');
+      addFloat(cellX(col), cellY(row) - 30, key === 'waterpot' ? '这里已经有一个奶盆了！' : '奶盆上只能种水生植物！', '#BFE8FF');
       return;
     }
     // 奶瓜头：可以套在已有植物上
@@ -2778,6 +3551,14 @@ function tryPlant(col, row, key) {
       addFloat(cellX(col), cellY(row) - 30, '陆地上需要奶盆！', '#BFE8FF');
       return;
     }
+    if (!water && roof && key !== 'flowerpot' && key !== 'waterpot' && !state.conveyorBattle && state.mode !== 'vase' && !state.vaseRogue) {
+      var hasRoofBase = existing && (existing.type === 'flowerpot' || (existing.type === 'waterpot' && aquatic));
+      if (!hasRoofBase) {
+        sfx('deny');
+        addFloat(cellX(col), cellY(row) - 30, '屋顶需要先种花奶盆！', '#BFE8FF');
+        return;
+      }
+    }
     if (existing && existing.type === 'pumpkin' && key !== 'pumpkin') {
       var pko = existing.pumpkinHp || 4000;
       existing.dead = true;
@@ -2791,7 +3572,7 @@ function tryPlant(col, row, key) {
       spawnParticles(pn.x, pn.y, 6, '#B8E986', 60, 180);
       return;
     }
-    if (existing && (existing.type === 'lilypad' || existing.type === 'waterpot') && key !== existing.type) {
+    if (existing && (existing.type === 'lilypad' || existing.type === 'waterpot' || existing.type === 'flowerpot') && key !== existing.type) {
       existing.dead = true;
       existing = null;
     }
@@ -2837,6 +3618,8 @@ function damageZombie(z, dmg, slow) {
   dmg *= (rc.dmgMul || 1);
   if (z.isBoss && rc.bossDmgMul) dmg *= rc.bossDmgMul;
   if (z.big && rc.bigDmgMul) dmg *= rc.bigDmgMul;
+  if (z.eliteShieldT > 0) dmg *= 0.5;
+  if (z.isBoss && z.invulnT > 0) { z.hitFlash = 0.1; return; }
   if (z.isBoss) {
     if (dmg > 200) dmg = dmg * 0.5;      // BOSS 对炸弹/地雷有减伤
     if (slow) z.slowT = Math.max(z.slowT, 0.9); // 冰霜对 BOSS 只减速一小会儿
@@ -2858,15 +3641,21 @@ function damageZombie(z, dmg, slow) {
     z.slowT = 3 * (rc.slowMul || 1);
   }
   if (z.cls && z.armor > 0) {
-    z.armor -= dmg;
-    z.hitFlash = 0.1;
-    if (z.armor <= 0) {
+    if (dmg >= z.armor) {
+      // 过量伤害穿透护甲打到本体（爆炸/高伤不再只打掉防具）
+      var overflow = dmg - z.armor;
       z.armor = 0;
+      z.hitFlash = 0.1;
       spawnParticles(z.x, cellY(z.row) - 40, 8, '#C9D2DA', 100, 200);
       if (z.enrage) z.enraged = true;
       sfx('hit');
+      dmg = overflow;
+      if (dmg <= 0) return;
+    } else {
+      z.armor -= dmg;
+      z.hitFlash = 0.1;
+      return;
     }
-    return;
   }
   z.hp -= dmg;
   z.hitFlash = 0.1;
@@ -2896,15 +3685,6 @@ function bossDefeated(z) {
   achAdd('bossKills', 1);
   if (z.type === 'vaseboss') achAdd('vaseBossKills', 1);
   checkAchievements();
-  // 双 BOSS 战时，需全部 BOSS 都被击败才清场
-  for (var bi = 0; bi < state.zombies.length; bi++) {
-    var ob = state.zombies[bi];
-    if (ob !== z && ob.isBoss && !ob.dying) return;
-  }
-  for (var qi = 0; qi < state.spawnQueue.length; qi++) {
-    var qdef = ZOMBIES[state.spawnQueue[qi].type];
-    if (qdef && qdef.isBoss) return;
-  }
   state.spawnQueue = [];
   state.waveIndex = Math.max(state.waveIndex, state.waves.length - 1);
   for (var i = 0; i < state.zombies.length; i++) {
@@ -3094,7 +3874,7 @@ function buildVases() {
   var extraCells = (colsCount - 2) * nRows;
   var zCount = Math.max(4, Math.round(extraCells * 0.28));
   var contents = [];
-  for (var pj = 0; pj < extraCells - zCount; pj++) contents.push({ kind: 'plant', value: pickPoolPlant(allPool, deck) });
+  for (var pj = 0; pj < extraCells - zCount; pj++) contents.push({ kind: 'plant', value: pickPoolPlant(allPool, deck, M) });
   for (var zi2 = 0; zi2 < zCount; zi2++) contents.push({ kind: 'zombie', value: zomPool[zi2 % zomPool.length] });
   shuffle(contents);
   var k = 0;
@@ -3117,10 +3897,19 @@ function smashVase(v, byZombie) {
   sfx(byZombie ? 'hit' : 'shovel');
 
   if (v.content.kind === 'plant') {
-    var p = createPlant(v.content.value, v.col, v.row);
-    spawnParticles(v.x, v.y, 8, '#B8E986', 90, 200);
-    sfx('plant');
-    addFloat(v.x, v.y - 34, PLANTS[v.content.value].name, '#FFF3B0');
+    var vpKey = v.content.value;
+    if (state.mode === 'vase' || state.vaseRogue) {
+      // 砸罐模式：砸出的免费植物卡由顶部传送带送达（传送带满则排队），玩家自己选位置种下
+      var delivered = addVaseBeltCard(vpKey);
+      spawnParticles(v.x, v.y, 8, '#B8E986', 90, 200);
+      sfx('plant');
+      addFloat(v.x, v.y - 34, PLANTS[vpKey].name + (delivered ? ' · 送上传送带' : ' · 传送带排队'), '#FFF3B0');
+    } else {
+      var p = createPlant(vpKey, v.col, v.row);
+      spawnParticles(v.x, v.y, 8, '#B8E986', 90, 200);
+      sfx('plant');
+      addFloat(v.x, v.y - 34, PLANTS[vpKey].name, '#FFF3B0');
+    }
   } else {
     var z = spawnZombie(v.row, v.content.value, v.x + 4);
     z.stun = 1.5;
@@ -3202,7 +3991,7 @@ function updateWaves(dt) {
 
 function rogueZombieHpMul(def) {
   if (state.mode === 'rogue' && run && !def.isBoss) {
-    return 0.9 + Math.min(0.34, (run.layer || 0) * 0.012);
+    return 0.9 + Math.min(0.34, rogueDiffLayer() * 0.012);
   }
   return 1;
 }
@@ -3228,7 +4017,7 @@ function spawnZombie(row, type, x) {
     hasFlag: type === 'flag',
     isBoss: isBoss,
     phase: 1,
-    skillTimer: isBoss ? 9 : 0,
+    skillTimer: isBoss ? 6 : 0,
     action: null,
     actionT: 0,
     stun: 0
@@ -3354,6 +4143,7 @@ function updateZombies(dt) {
     if (z.stun > 0) { z.stun -= dt; alive.push(z); continue; }
     if (z.slowT > 0) z.slowT -= dt;
     if (z.hitFlash > 0) z.hitFlash -= dt;
+    if (z.eliteShieldT > 0) z.eliteShieldT -= dt;
     if (z.cls) {
       if (z.submerge) z.submerged = !z.eating;
       if (classicZombieSpecial(z, dt, st)) { if (!z.removeMe) alive.push(z); continue; }
@@ -3366,6 +4156,7 @@ function updateZombies(dt) {
 
     // ---- BOSS 技能循环 ----
     if (z.isBoss) {
+      if (z.invulnT > 0) z.invulnT -= dt;
       if (z.action) {
         z.actionT -= dt;
         if (z.actionT <= 0) {
@@ -3381,8 +4172,9 @@ function updateZombies(dt) {
       }
       if (z.phase === 1 && z.hp <= z.maxHp * 0.55) {
         z.phase = 2;
-        var bTitle = z.type === 'vaseboss' ? '罐中王' : (z.type === 'zomboss' ? '僵王博士' : '僵尸大王');
-        showBanner(bTitle + ' 狂暴了！', 2.0, '#FF4A4A');
+        z.invulnT = 5.0;
+        showBanner((z.type === 'vaseboss' ? '罐中王' : '僵尸大王') + ' 狂暴了！5 秒无敌', 2.2, '#FF4A4A');
+        addFloat(z.x, cellY(z.row) - 96, '狂暴 · 5 秒无敌', '#FF6A4A');
         state.shake = Math.max(state.shake, 10);
         spawnParticles(z.x, cellY(z.row) - 30, 24, '#FF6A4A', 180, 200);
         sfx('wave');
@@ -3404,7 +4196,7 @@ function updateZombies(dt) {
           z.action = vact; z.actionT = vact === 'rain' ? 0.9 : 0.7;
         } else if (Math.random() < 0.62) { z.action = 'smash'; z.actionT = 0.85; }
         else { z.action = 'summon'; z.actionT = 0.8; }
-        z.skillTimer = z.phase === 2 ? rand(7.5, 9.5) : rand(9.5, 11.5);
+        z.skillTimer = z.phase === 2 ? rand(4.5, 6.0) : rand(6.0, 7.8);
         alive.push(z);
         continue;
       }
@@ -3415,6 +4207,10 @@ function updateZombies(dt) {
     for (var j = 0; j < st.plants.length; j++) {
       var p = st.plants[j];
       if (p.row !== z.row) continue;
+      // 奶刺 / 奶刺王：普通僵尸踩过去不会啃，只有载具与巨人能碾碎
+      if (p.type === 'spikeweed' || p.type === 'spikerock') {
+        if (!(z.vehicle || z.smash || z.big)) continue;
+      }
       if (z.x - 22 <= p.x + 28 && p.x <= z.x + 8) {
         if (!target || p.x > target.x) target = p;
       }
@@ -3581,6 +4377,14 @@ function updateProjectiles(dt) {
     pr.x += pr.vx * dt;
     if (pr.x > W + 20 || pr.x < -20) continue;
     if (pr.maxX !== undefined && pr.vx > 0 && pr.x > pr.maxX) continue;
+    // 屋顶：直线飞行的奶豆会被屋脊挡住（投手/香蒲/追踪不受影响）
+    if (st.classic && st.classic.roof && pr.cls && pr.vx > 0 && (pr.kind === 'pea' || pr.kind === 'ice' || pr.kind === 'fire')) {
+      var roofRidge = GRID_X + CELL_W * 4.62;
+      if (pr.x > roofRidge) {
+        spawnParticles(roofRidge, cellY(pr.row), 4, '#E8D6A8', 60, 120);
+        continue;
+      }
+    }
     if (pr.cls && st.classic) {
       for (var tp = 0; tp < st.plants.length; tp++) {
         var tpl = st.plants[tp];
@@ -3593,6 +4397,7 @@ function updateProjectiles(dt) {
       }
     }
     if (pr.kind === 'bowl') {
+      pr.x += pr.vx * dt;
       pr.spin += dt * 9;
       if (pr.x > W + 40) continue;
       for (var bq = 0; bq < st.zombies.length; bq++) {
@@ -3715,7 +4520,13 @@ function win() {
   if (state.mode === 'rogue') { rogueWin(); return; }
   achAdd('wins', 1);
   if (state.mode === 'adventure') achAdd('advWins', 1);
-  if (state.mode === 'izombie') achAdd('izombieWins', 1);
+  if (state.mode === 'izombie') {
+    achAdd('izombieWins', 1);
+    var ilvWin = state.iz ? (state.iz.level || 0) : 0;
+    if (!meta.izCleared) meta.izCleared = {};
+    if (!meta.izCleared[ilvWin]) { meta.izCleared[ilvWin] = 1; saveMeta(); }
+    if (state.time <= 300) achAdd('izFastWins', 1);
+  }
   checkAchievements();
   state.status = 'win';
   showBanner('', 0.01, '#fff');
@@ -3769,6 +4580,7 @@ function update(dt) {
   if (state.mode !== 'vase' && state.mode !== 'izombie' && !state.vaseRogue) updateWaves(dt);
   if (state.bowlBattle) updateBowl(dt);
   if (state.conveyorBattle) updateConveyor(dt);
+  if (state.vaseBelt) updateVaseBelt(dt);
   if (state.vases.length) updateBossVases(dt);
   updatePlants(dt);
   updateZombies(dt);
@@ -4169,6 +4981,7 @@ function drawPlantShape(type, t, p) {
 }
 
 function drawPlant(p, t) {
+  if (p.dead) return;
   if (PLANTS[p.type] && PLANTS[p.type].cls) { drawClassicPlantEntity(p, t); return; }
   // 地面阴影
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -4213,7 +5026,10 @@ function drawBoss(z, t) {
   }
 
   if (z.type === 'vaseboss') {
+    if (z.dying) { ctx.rotate(clamp(z.dyingT, 0, 0.7) * 1.6); ctx.globalAlpha = Math.max(0, 1 - z.dyingT / 0.7); }
     // 罐中王：坐在巨大罐子里的僵尸王
+    ctx.fillStyle = 'rgba(0,0,0,0.26)';
+    ctx.beginPath(); ctx.ellipse(0, 2, 38, 10, 0, 0, TAU); ctx.fill();
     var pg = ctx.createLinearGradient(-40, 0, 40, 0);
     pg.addColorStop(0, '#A8552A');
     pg.addColorStop(0.42, '#E39A5C');
@@ -4554,76 +5370,24 @@ function drawVase(v) {
 }
 
 function drawVaseHud() {
-  // 剩余罐子
-  roundRect(ctx, 12, 12, 206, 62, 14);
+  // 左侧紧凑信息面板：剩余罐子 / 场上僵尸（顶部其余空间留给传送带）
+  roundRect(ctx, 8, 12, 98, 62, 14);
   ctx.fillStyle = '#F4DDAA';
   ctx.fill();
   ctx.strokeStyle = '#8B5A2B';
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  ctx.save();
-  ctx.translate(46, 44);
-  ctx.scale(0.62, 0.62);
-  ctx.fillStyle = '#C9784A';
-  ctx.beginPath();
-  ctx.moveTo(-15, -40);
-  ctx.quadraticCurveTo(-31, -30, -31, 0);
-  ctx.quadraticCurveTo(-31, 30, -17, 38);
-  ctx.lineTo(17, 38);
-  ctx.quadraticCurveTo(31, 30, 31, 0);
-  ctx.quadraticCurveTo(31, -30, 15, -40);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#6E3614';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.font = 'bold 21px ' + FONT;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#6B3F0E';
-  ctx.fillText('剩余罐子 ' + state.vases.length, 74, 44);
-
-  // 剩余僵尸
   var zc = 0;
   for (var i = 0; i < state.zombies.length; i++) if (!state.zombies[i].dying) zc++;
 
-  roundRect(ctx, 228, 12, 170, 62, 14);
-  ctx.fillStyle = '#F4DDAA';
-  ctx.fill();
-  ctx.strokeStyle = '#8B5A2B';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.save();
-  ctx.translate(262, 44);
-  ctx.scale(0.42, 0.42);
-  ctx.fillStyle = '#A8C48A';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 24, 26, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath(); ctx.ellipse(-10, -4, 7, 8, 0, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(8, -4, 6, 7, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#222222';
-  ctx.beginPath(); ctx.arc(-11, -3, 3, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.arc(7, -3, 2.8, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#5E2A2A';
-  ctx.beginPath(); ctx.ellipse(0, 14, 12, 6, 0, 0, TAU); ctx.fill();
-  ctx.restore();
-
-  ctx.font = 'bold 21px ' + FONT;
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 19px ' + FONT;
   ctx.fillStyle = '#6B3F0E';
-  ctx.fillText('僵尸 ' + zc, 290, 44);
-
-  // 提示
-  ctx.font = '18px ' + FONT;
-  ctx.fillStyle = 'rgba(255,235,190,0.8)';
-  ctx.textAlign = 'center';
-  ctx.fillText('点击罐子砸开它们', 620, 44);
+  ctx.fillText('罐 ' + state.vases.length, 16, 31);
+  ctx.fillStyle = '#7A2A1C';
+  ctx.fillText('僵 ' + zc, 16, 57);
 }
 
 /* ---- 僵尸 ---- */
@@ -5174,7 +5938,8 @@ function drawCard(i, t) {
   var y = CARD_Y;
   var w = CARD_W;
   var h = CARD_H;
-  var ready = state.conveyorBattle ? !!card.settled : (card.cd <= 0 && state.sun >= def.cost);
+  var onBelt = state.conveyorBattle || state.vaseBelt;
+  var ready = onBelt ? !!card.settled : (card.cd <= 0 && (card.free || state.sun >= def.cost));
   var selected = state.selected === key;
 
   ctx.save();
@@ -5210,7 +5975,7 @@ function drawCard(i, t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = ready ? '#5A3210' : '#7A6B55';
-  ctx.fillText(state.conveyorBattle ? '免费' : String(def.cost), x + w / 2, y + h - 10);
+  ctx.fillText((onBelt || card.free) ? '免费' : String(def.cost), x + w / 2, y + h - 10);
 
   ctx.restore();
 }
@@ -5329,12 +6094,12 @@ function drawTopBar(t) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#6B3F0E';
     ctx.fillText(String(state.sun), 66, 45);
-    for (var zi = 0; zi < IZ_CFG.cards.length; zi++) {
-      var zc = IZ_CFG.cards[zi];
-      var zx = CARD_X0 + zi * CARD_STEP, zy = CARD_Y;
+    for (var zi = 0; zi < IZ_CARDS.length; zi++) {
+      var zc = IZ_CARDS[zi];
+      var zx = CARD_X0 + zi * IZ_CARD_STEP, zy = CARD_Y;
       var zsel = state.iz.sel === zi;
       var zcan = state.sun >= zc.cost;
-      roundRect(ctx, zx, zy + (zsel ? 3 : 0), CARD_W, CARD_H, 10);
+      roundRect(ctx, zx, zy + (zsel ? 3 : 0), IZ_CARD_W, IZ_CARD_H, 10);
       ctx.fillStyle = zsel ? '#FFE9A8' : (zcan ? '#E8E0C8' : '#9A9284');
       ctx.fill();
       ctx.lineWidth = zsel ? 3.5 : 2;
@@ -5342,15 +6107,18 @@ function drawTopBar(t) {
       ctx.stroke();
       ctx.save();
       ctx.beginPath();
-      roundRect(ctx, zx + 2, zy + 2, CARD_W - 4, CARD_H - 4, 8);
+      roundRect(ctx, zx + 2, zy + 2, IZ_CARD_W - 4, IZ_CARD_H - 4, 8);
       ctx.clip();
-      drawZombiePreviewShape(zc.type, zx + CARD_W / 2, zy + 26 + (zsel ? 3 : 0), 0.42, t);
+      drawZombiePreviewShape(zc.type, zx + IZ_CARD_W / 2, zy + 22 + (zsel ? 3 : 0), 0.32, t);
       ctx.restore();
-      ctx.font = 'bold 13px ' + FONT;
+      ctx.font = 'bold 10px ' + FONT;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#4A2E08';
-      ctx.fillText(String(zc.cost), zx + CARD_W / 2, zy + CARD_H - 10 + (zsel ? 3 : 0));
+      ctx.fillStyle = zcan ? '#4A2E08' : '#6A5C4A';
+      ctx.fillText(String(zc.name || '').replace('僵尸', ''), zx + IZ_CARD_W / 2, zy + 49 + (zsel ? 3 : 0));
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.fillStyle = zcan ? '#4A2E08' : '#6A5C4A';
+      ctx.fillText(String(zc.cost), zx + IZ_CARD_W / 2, zy + 60 + (zsel ? 3 : 0));
     }
     drawSmallButton(BTN_PAUSE, 'pause');
     drawSmallButton(BTN_MUTE, 'mute');
@@ -5359,6 +6127,8 @@ function drawTopBar(t) {
     return;
   }
   if (state.mode === 'vase' || state.vaseRogue) {
+    drawBowlBelt(t);
+    for (var vci = 0; vci < state.cards.length; vci++) drawCard(vci, t);
     drawVaseHud();
     drawSmallButton(BTN_PAUSE, 'pause');
     drawSmallButton(BTN_MUTE, 'mute');
@@ -5474,7 +6244,8 @@ function drawProgress() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('我是僵尸 · 已吃脑子 ' + eaten + ' / ' + itotal + ' · 点击上方僵尸卡再点草坪派僵尸', x + w / 2, y + h / 2 + 0.5);
+    var izLvN = IZ_LEVELS[(state.iz && state.iz.level) || 0];
+    ctx.fillText('我是僵尸 · 第 ' + (((state.iz && state.iz.level) || 0) + 1) + ' 关「' + izLvN.name + '」 · 已吃脑子 ' + eaten + ' / ' + itotal + ' · 点上方僵尸卡再点草坪派僵尸', x + w / 2, y + h / 2 + 0.5);
     return;
   }
   if (state.mode === 'vase' || state.vaseRogue) {
@@ -5492,7 +6263,9 @@ function drawProgress() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('已砸开罐子 ' + Math.round(frac * total) + ' / ' + total, x + w / 2, y + h / 2 + 0.5);
+    var vzc = 0;
+    for (var vzi = 0; vzi < state.zombies.length; vzi++) if (!state.zombies[vzi].dying) vzc++;
+    ctx.fillText('已砸开罐子 ' + Math.round(frac * total) + ' / ' + total + ' · 僵尸 ' + vzc + ' · 砸出的植物卡会送上顶部传送带：点卡片再点草坪种下', x + w / 2, y + h / 2 + 0.5);
     return;
   }
 
@@ -5520,7 +6293,8 @@ function drawProgress() {
   if (state.classic) plabel = state.classic.map.name + ' · ' + plabel;
   if (state.mode === 'rogue' && run) {
     var dname = state.difficulty === 'hard' ? '困难' : (state.difficulty === 'boss' ? '决战' : (state.difficulty === 'vase' ? '砸罐' : (state.difficulty === 'bowling' ? '保龄球' : (state.difficulty === 'conveyor' ? '传送带' : '普通'))));
-    plabel = '第 ' + (run.layer + 1) + ' / ' + ROGUE_MAX_LAYER + ' 层 · ' + dname + ' · ' + plabel + ' · 奶币 ' + run.coins + ' · 除草机 ' + (run.mowers || 0);
+    var layerTxt = run.inWonder ? ('奇境 ' + (run.layer + 1) + ' / ' + WONDER_LAYERS + ' 层') : ('第 ' + (run.layer + 1) + ' / ' + ROGUE_MAX_LAYER + ' 层');
+    plabel = rogueTierName(rogueTier()) + ' · ' + layerTxt + ' · ' + dname + ' · ' + plabel + ' · 奶币 ' + run.coins + ' · 除草机 ' + (run.mowers || 0);
   }
   ctx.fillText(plabel, x + w / 2, y + h / 2 + 0.5);
 }
@@ -5543,10 +6317,9 @@ function drawPlacementPreview(t) {
   }
 
   if (state.selected === 'bowl') {
-    var bowlItem = state.bowl && state.bowl.belt[state.bowlSel];
     ctx.save();
     ctx.globalAlpha = 0.55;
-    drawBowlNutShape(cx, cy, !!(bowlItem && bowlItem.kind === 'explode'));
+    drawBowlNutShape(cx, cy, false);
     ctx.restore();
     return;
   }
@@ -5562,10 +6335,9 @@ function drawPlacementPreview(t) {
     return;
   }
 
-  var canPlace = canPlantAt(col, row, state.selected);
   ctx.save();
   roundRect(ctx, cx - 46, cy - 47, 92, 94, 10);
-  if (!canPlace) {
+  if (occupied) {
     ctx.fillStyle = 'rgba(255,70,60,0.22)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,110,90,0.85)';
@@ -5717,16 +6489,24 @@ function wrapText(text, cx, y, maxW, lineH) {
 }
 
 function drawRogueBackdrop() {
+  var wonder = !!(run && run.inWonder);
   var g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#1C1330');
-  g.addColorStop(0.55, '#261B42');
-  g.addColorStop(1, '#140E24');
+  if (wonder) {
+    // 奇境：换一张梦幻滤镜般的地图底色
+    g.addColorStop(0, '#2A1246');
+    g.addColorStop(0.5, '#3B2364');
+    g.addColorStop(1, '#180E2E');
+  } else {
+    g.addColorStop(0, '#1C1330');
+    g.addColorStop(0.55, '#261B42');
+    g.addColorStop(1, '#140E24');
+  }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
   for (var i = 0; i < ROGUE_STARS.length; i++) {
     var sp = ROGUE_STARS[i];
     var a = 0.2 + 0.22 * Math.sin(state.menuT * 1.6 + sp.p);
-    ctx.fillStyle = 'rgba(200,180,255,' + a.toFixed(2) + ')';
+    ctx.fillStyle = wonder ? 'rgba(255,170,235,' + a.toFixed(2) + ')' : 'rgba(200,180,255,' + a.toFixed(2) + ')';
     ctx.beginPath();
     ctx.arc(sp.x, sp.y, sp.r, 0, TAU);
     ctx.fill();
@@ -5814,7 +6594,7 @@ function drawRelicCard(id, x, y, w, h) {
 var ROGUE_VIEW_ROWS = 5;
 var ROGUE_ROW_STEP = 102;
 function rogueViewOffset() {
-  return Math.max(0, Math.min(run.layer - 1, ROGUE_MAX_LAYER - ROGUE_VIEW_ROWS));
+  return Math.max(0, Math.min(run.layer - 1, rogueTotalLayers() - ROGUE_VIEW_ROWS));
 }
 
 function rogueNodePos(layerIdx, idx, total) {
@@ -5833,11 +6613,13 @@ function drawRogueRouteNode(layerIdx, idx) {
   var pos = rogueNodePos(layerIdx, idx, nodes.length);
   var x = pos.x, y = pos.y;
   if (y < 108 || y > 604) return;
-  var st = layerIdx < run.layer ? (run.path[layerIdx] === idx ? 'done' : 'missed')
-         : (layerIdx === run.layer ? 'current' : 'future');
+  var st = node.used ? 'done'
+         : (layerIdx < run.layer ? (run.path[layerIdx] === idx ? 'done' : 'missed')
+         : (layerIdx === run.layer ? 'current' : 'future'));
+  var lockedOther = (layerIdx === run.layer && run.curNode != null && idx !== run.curNode);
   var r = 34;
   var hov = false;
-  if (st === 'current' && state.hover) {
+  if (st === 'current' && !lockedOther && state.hover) {
     var dx = state.hover.x - x, dy = state.hover.y - y;
     hov = dx * dx + dy * dy <= (r + 10) * (r + 10);
   }
@@ -5845,7 +6627,7 @@ function drawRogueRouteNode(layerIdx, idx) {
   var rr = r * (hov ? 1.12 : pulse);
 
   ctx.save();
-  ctx.globalAlpha = st === 'future' ? 0.5 : (st === 'missed' ? 0.22 : 1);
+  ctx.globalAlpha = lockedOther ? 0.28 : (st === 'future' ? 0.5 : (st === 'missed' ? 0.22 : 1));
 
   ctx.beginPath(); ctx.arc(x, y + 5, rr, 0, TAU);
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
@@ -5867,6 +6649,14 @@ function drawRogueRouteNode(layerIdx, idx) {
   ctx.textBaseline = 'middle';
   ctx.fillText(def.icon, x, y + 1);
   ctx.restore();
+
+  if (lockedOther) {
+    ctx.font = 'bold 12px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,215,180,0.85)';
+    ctx.fillText('锁定', x, y + r + 15);
+  }
 
   if (st === 'current') {
     ctx.beginPath();
@@ -5919,13 +6709,14 @@ function drawRogueRouteNode(layerIdx, idx) {
 
 function drawRogueRoute() {
   var li, i, j;
+  var totalL = rogueTotalLayers();
   var off = rogueViewOffset();
-  var end = Math.min(ROGUE_MAX_LAYER, off + ROGUE_VIEW_ROWS);
+  var end = Math.min(totalL, off + ROGUE_VIEW_ROWS);
 
-  // 30 层进度轨（左侧竖条，自下而上）
+  // 进度轨（左侧竖条，自下而上）
   var trkX = 244, trkY0 = 108, trkH = 492;
-  var segH = trkH / ROGUE_MAX_LAYER;
-  for (li = 0; li < ROGUE_MAX_LAYER; li++) {
+  var segH = trkH / totalL;
+  for (li = 0; li < totalL; li++) {
     var sy0 = trkY0 + trkH - (li + 1) * segH;
     roundRect(ctx, trkX, sy0 + 1.5, 7, Math.max(2, segH - 3), 3);
     ctx.fillStyle = li < run.layer ? 'rgba(255,214,110,0.85)' : (li === run.layer ? '#FFE27A' : 'rgba(255,255,255,0.16)');
@@ -5940,7 +6731,7 @@ function drawRogueRoute() {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = li === run.layer ? '#FFE27A'
                   : (li < run.layer ? 'rgba(230,217,255,0.5)' : 'rgba(230,217,255,0.3)');
-    ctx.fillText(li === ROGUE_MAX_LAYER - 1 ? '决战' : ((li + 1) + '层'), 292, cy);
+    ctx.fillText(li === totalL - 1 ? (run.inWonder ? '终点' : '决战') : ((li + 1) + '层'), 292, cy);
   }
 
   // 路径连线
@@ -5997,9 +6788,9 @@ function drawRogueSidePanels() {
   ctx.textBaseline = 'middle';
   ctx.font = 'bold 17px ' + FONT;
   ctx.fillStyle = '#FFE27A';
-  ctx.fillText('出征植物 ' + run.cards.length + ' / ' + ROGUE_MAX_CARDS, 30, 102);
+  ctx.fillText('出征植物 ' + run.cards.length + ' / ' + rogueTierCardCap(), 30, 102);
 
-  for (var i = 0; i < run.cards.length && i < ROGUE_MAX_CARDS; i++) {
+  for (var i = 0; i < run.cards.length && i < rogueTierCardCap(); i++) {
     var cc = i % 2, cr = (i / 2) | 0;
     var cx = 74 + cc * 106;
     var cy = 146 + cr * 80;
@@ -6118,8 +6909,11 @@ function drawRogueMap() {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = 'bold 28px ' + FONT;
-  ctx.fillStyle = '#FFE27A';
-  ctx.fillText('奶龙集成战略', 22, 38);
+  ctx.fillStyle = run.inWonder ? '#F0B8FF' : '#FFE27A';
+  ctx.fillText(run.inWonder ? '误入奇境' : '奶龙集成战略', 22, 38);
+  ctx.font = 'bold 13px ' + FONT;
+  ctx.fillStyle = rogueTier() > 0 ? '#FF9A6A' : '#8CE0FF';
+  ctx.fillText('梯度：' + rogueTierName(rogueTier()) + '（得分效率 ' + Math.round(rogueTierScoreRate(rogueTier()) * 100) + '%）', 24, 64);
 
   // 评分徽章
   roundRect(ctx, 222, 16, 168, 44, 22);
@@ -6139,8 +6933,8 @@ function drawRogueMap() {
 
   // 层数
   ctx.font = 'bold 19px ' + FONT;
-  ctx.fillStyle = '#E6D9FF';
-  ctx.fillText('第 ' + (run.layer + 1) + ' / ' + ROGUE_MAX_LAYER + ' 层', 404, 39);
+  ctx.fillStyle = run.inWonder ? '#FFD8FF' : '#E6D9FF';
+  ctx.fillText(run.inWonder ? ('奇境 ' + (run.layer + 1) + ' / ' + WONDER_LAYERS + ' 层') : ('第 ' + (run.layer + 1) + ' / ' + ROGUE_MAX_LAYER + ' 层'), 404, 39);
 
   // 除草机
   roundRect(ctx, 520, 16, 116, 44, 22);
@@ -6176,9 +6970,19 @@ function drawRogueMap() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#FFF3C4';
-  var vOff = rogueViewOffset(), vEnd = Math.min(ROGUE_MAX_LAYER, vOff + ROGUE_VIEW_ROWS);
-  var hint = run.layer === ROGUE_MAX_LAYER - 1 ? '最后一站：击败僵尸大王！'
-    : ('选择第 ' + (run.layer + 1) + ' 层要前往的节点（显示第 ' + (vOff + 1) + '-' + vEnd + ' 层）');
+  var vOff = rogueViewOffset(), vEnd = Math.min(rogueTotalLayers(), vOff + ROGUE_VIEW_ROWS);
+  var hint;
+  if (run.curNode != null) {
+    hint = '读档锁定：只能继续当前未完成的节点';
+    ctx.fillStyle = '#FFD54A';
+  } else if (run.inWonder) {
+    hint = run.layer === run.layers.length - 1 ? '奇境尽头：通过后提示并回到原地图原位置'
+      : ('误入奇境 · 第 ' + (run.layer + 1) + ' / ' + WONDER_LAYERS + ' 层：选择要前往的节点');
+    ctx.fillStyle = '#FFD8FF';
+  } else {
+    hint = run.layer === ROGUE_MAX_LAYER - 1 ? '最后一站：击败僵尸大王！'
+      : ('选择第 ' + (run.layer + 1) + ' 层要前往的节点（显示第 ' + (vOff + 1) + '-' + vEnd + ' 层）');
+  }
   ctx.fillText(hint, 500, 95);
 
   drawRogueSidePanels();
@@ -6545,7 +7349,9 @@ function drawRogueOver() {
 
   ctx.font = '24px ' + FONT;
   ctx.fillStyle = '#E6D9FF';
-  ctx.fillText(cleared ? '你击败了僵尸大王，奶龙军团凯旋！' : '倒在了第 ' + (run.layer + 1) + ' 层…', W / 2, 212);
+  var overSub = cleared ? '你击败了僵尸大王，奶龙军团凯旋！' : (run.inWonder ? '倒在了奇境第 ' + (run.layer + 1) + ' 层…' : '倒在了第 ' + (run.layer + 1) + ' 层…');
+  if (!cleared && run.failReason) overSub += ' · ' + run.failReason;
+  ctx.fillText(overSub, W / 2, 212);
 
   roundRect(ctx, 230, 250, 540, 190, 18);
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
@@ -6556,7 +7362,7 @@ function drawRogueOver() {
 
   ctx.font = '21px ' + FONT;
   var stats = [
-    ['到达层数', (cleared ? ROGUE_MAX_LAYER : run.layer + 1) + ' / ' + ROGUE_MAX_LAYER],
+    ['到达层数', (cleared ? ROGUE_MAX_LAYER : rogueAbsLayer() + 1) + ' / ' + ROGUE_MAX_LAYER],
     ['击败僵尸', run.totalKills + ' 只'],
     ['获得藏品', run.relics.length + ' 件'],
     ['剩余奶币', run.coins],
@@ -6763,6 +7569,7 @@ function zombieCodexDesc(zd) {
   if (zd.jackbox) pts.push('玩偶匣会突然爆炸');
   if (zd.catapult) pts.push('远程投石攻击植物');
   if (zd.summon) pts.push('会召唤伴舞僵尸');
+  if (zd.sledTeam) pts.push('雪橇高速滑行，撞到植物后碎成僵尸小队（共 3 只）');
   if (zd.plantHead) pts.push('植物脑袋，会发射攻击');
   if (zd.small) pts.push('体型小巧，速度很快');
   if (!pts.length) pts.push('最常见的僵尸，慢慢悠悠地走过来');
@@ -6836,7 +7643,7 @@ function drawZombiePreviewShape(key, x, y, scale, t) {
     armor: zd.armor || 0, armorMax: zd.armor || 0, armorType: zd.armorType,
     submerge: false, vehicle: !!zd.vehicle, jackbox: !!zd.jackbox, catapult: !!zd.catapult,
     plantHead: zd.plantHead, red: !!zd.red, enrage: zd.enrage, smash: !!zd.smash,
-    bungee: false, yOff: 0, jumps: zd.jumps || (zd.jump ? 1 : 0), hitFlash: 0
+    bungee: false, yOff: 0, jumps: zd.jumps || 0, hitFlash: 0
   };
   ctx.save();
   ctx.translate(x, y + 34 * scale);
@@ -7094,6 +7901,143 @@ function handleCodexDown(x, y) {
   }
 }
 
+function drawRogueTierSelect() {
+  drawRogueBackdrop();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 30px ' + FONT;
+  ctx.fillStyle = '#FFE27A';
+  ctx.fillText('选择探索梯度', 28, 34);
+  ctx.font = '14px ' + FONT;
+  ctx.fillStyle = 'rgba(232,224,255,0.75)';
+  ctx.fillText('通关当前梯度可解锁下一档 · 梯度越高得分效率越高', 250, 36);
+
+  // 左侧列表
+  roundRect(ctx, 24, 66, 472, 476, 18);
+  ctx.fillStyle = 'rgba(20,16,40,0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(179,157,255,0.4)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  var maxU = rogueTierMaxUnlocked();
+  var pages = Math.ceil(ROGUE_TIERS.length / ROGUE_TIER_PAGE_SIZE);
+  for (var i = 0; i < ROGUE_TIER_PAGE_SIZE; i++) {
+    var idx = rogueTierPage * ROGUE_TIER_PAGE_SIZE + i;
+    if (idx >= ROGUE_TIERS.length) break;
+    var tinfo = ROGUE_TIERS[idx];
+    var r = { x: 34, y: 80 + i * 88, w: 452, h: 78 };
+    var locked = idx > maxU;
+    var sel = rogueTierSel === idx;
+    var hov = state.hover && inRect(state.hover.x, state.hover.y, r);
+    roundRect(ctx, r.x, r.y, r.w, r.h, 14);
+    ctx.fillStyle = sel ? '#FFE9A8' : (locked ? 'rgba(34,30,48,0.8)' : (hov ? 'rgba(72,58,130,0.92)' : 'rgba(44,34,82,0.9)'));
+    ctx.fill();
+    ctx.strokeStyle = sel ? '#FFD700' : (locked ? 'rgba(110,104,130,0.35)' : 'rgba(179,157,255,0.45)');
+    ctx.lineWidth = sel ? 3 : 2;
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 20px ' + FONT;
+    ctx.fillStyle = sel ? '#3A2408' : (locked ? '#7A7490' : '#F2ECFF');
+    ctx.fillText(rogueTierName(idx), r.x + 16, r.y + 24);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 15px ' + FONT;
+    ctx.fillStyle = sel ? '#6B3F0E' : (locked ? '#6A6480' : '#FFD54A');
+    ctx.fillText('得分 ' + Math.round(rogueTierScoreRate(idx) * 100) + '%', r.x + r.w - 16, r.y + 24);
+    ctx.textAlign = 'left';
+    ctx.font = '13px ' + FONT;
+    ctx.fillStyle = sel ? '#5A3A12' : (locked ? '#6A6480' : 'rgba(232,224,255,0.8)');
+    var effTxt = locked ? ('未解锁 · 通关「' + rogueTierName(Math.max(0, idx - 1)) + '」后开放') : ('本梯度：' + tinfo.effect);
+    ctx.fillText(effTxt, r.x + 16, r.y + 54, r.w - 110);
+    if (locked) drawLockIcon(r.x + r.w - 30, r.y + 50, 26, '#8A84A0');
+    else if (idx <= maxU && idx > 0) {
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.fillStyle = sel ? '#2E6A3A' : '#8CE0A0';
+      ctx.fillText('已解锁', r.x + r.w - 16, r.y + 56);
+    }
+  }
+
+  // 右侧详情
+  var sv = ROGUE_TIERS[rogueTierSel] || ROGUE_TIERS[0];
+  roundRect(ctx, 508, 66, 468, 476, 18);
+  ctx.fillStyle = 'rgba(20,16,40,0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,226,122,0.5)';
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 28px ' + FONT;
+  ctx.fillStyle = '#FFE27A';
+  ctx.fillText(rogueTierName(rogueTierSel), 742, 108);
+  ctx.font = '15px ' + FONT;
+  ctx.fillStyle = '#CFC6EA';
+  ctx.fillText(rogueTierDesc(rogueTierSel), 742, 140, 430);
+  ctx.font = 'bold 16px ' + FONT;
+  ctx.fillStyle = '#FFD54A';
+  ctx.fillText('得分效率 ' + Math.round(rogueTierScoreRate(rogueTierSel) * 100) + '%   ·   敌人难度：' + rogueTierDifficultyLabel(rogueTierSel), 742, 174);
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 15px ' + FONT;
+  ctx.fillStyle = '#FFE27A';
+  ctx.fillText('本梯度新增效果', 532, 206);
+  ctx.font = '15px ' + FONT;
+  ctx.fillStyle = '#E8E0FF';
+  ctx.textAlign = 'center';
+  var ny = wrapText(sv.effect, 742, 234, 410, 22);
+  ny = Math.max(ny, 260);
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 15px ' + FONT;
+  ctx.fillStyle = '#FFE27A';
+  ctx.fillText('当前累计效果', 532, ny + 22);
+  var sums = rogueTierSummary(rogueTierSel);
+  if (sums.length > 8) {
+    // 高梯度条目多：双列紧凑排版，避免溢出面板
+    ctx.font = '13px ' + FONT;
+    ctx.fillStyle = 'rgba(232,224,255,0.86)';
+    var half = Math.ceil(sums.length / 2);
+    for (var col2 = 0; col2 < 2; col2++) {
+      var sx = col2 === 0 ? 522 : 754;
+      var sy = ny + 46;
+      for (var si2 = col2 * half; si2 < sums.length && si2 < (col2 + 1) * half; si2++) {
+        if (sy > 520) break;
+        sy = wrapText('· ' + sums[si2], sx, sy, 212, 17) + 19;
+      }
+    }
+  } else {
+    ctx.font = '14px ' + FONT;
+    ctx.fillStyle = 'rgba(232,224,255,0.86)';
+    var sy = ny + 48;
+    for (var si = 0; si < sums.length && sy < 522; si++) {
+      sy = wrapText('· ' + sums[si], 532, sy, 420, 20) + 23;
+    }
+  }
+
+  // 底部按钮
+  function tbtn(r, label, enabled) {
+    var hv = state.hover && inRect(state.hover.x, state.hover.y, r);
+    roundRect(ctx, r.x, r.y, r.w, r.h, 12);
+    ctx.fillStyle = !enabled ? 'rgba(50,46,64,0.6)' : (hv ? 'rgba(255,214,110,0.95)' : 'rgba(44,32,70,0.92)');
+    ctx.fill();
+    ctx.strokeStyle = !enabled ? 'rgba(120,114,140,0.35)' : (hv ? '#FFE9A8' : 'rgba(255,226,122,0.6)');
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.font = 'bold 18px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = !enabled ? '#7A7490' : (hv ? '#3A2408' : '#FFE27A');
+    ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 1);
+  }
+  tbtn(TIER_BACK, '返回', true);
+  tbtn(TIER_PREV, '上一页', rogueTierPage > 0);
+  tbtn(TIER_NEXT, '下一页', rogueTierPage < pages - 1);
+  ctx.textAlign = 'center';
+  ctx.font = '15px ' + FONT;
+  ctx.fillStyle = '#CFC6EA';
+  ctx.fillText('第 ' + (rogueTierPage + 1) + ' / ' + pages + ' 页', 345, 580);
+  tbtn(TIER_START, '开始探索', rogueTierSel <= maxU);
+  ctx.font = '12px ' + FONT;
+  ctx.fillStyle = 'rgba(232,224,255,0.6)';
+  ctx.fillText('当前已选：' + rogueTierName(rogueTierSel), TIER_START.x + TIER_START.w / 2, TIER_START.y - 10);
+}
+
 function drawRogueConfirm() {
   var sv = loadRogueSave();
   ctx.fillStyle = 'rgba(6,14,22,0.72)';
@@ -7181,7 +8125,7 @@ function drawMenu(t) {
     '冒险模式：' + TOTAL_WAVES + ' 波僵尸 · 6 张地图自选 · 最终波「僵尸大王」登场',
     'BOSS 挑战：开局 500 阳光，直接迎战僵尸大王',
     '砸罐模式：砸开罐子，是植物还是僵尸全凭手气',
-    '肉鸽模式：30 层路线图 · 初始 6 张植物可扩至 10 · 50 事件与 195 件藏品',
+    '肉鸽模式：30 层路线图 · 初始 7 张植物可扩至 10 · 50 事件与 196 件藏品',
     '我是僵尸：花阳光派出僵尸，吃光所有脑子！小心植物反击'
   ];
   ctx.textAlign = 'center';
@@ -7256,7 +8200,7 @@ function drawEndOverlay(isWin) {
   var title = isWin ? '胜利！' : '僵尸闯进了你家！';
   if (state.mode === 'vase') title = isWin ? '罐子全砸完啦！' : '僵尸冲进草坪了！';
   else if (state.mode === 'boss') title = isWin ? 'BOSS 击败！' : '僵尸大王 赢了这局！';
-  else if (state.mode === 'izombie') title = isWin ? '脑子全吃光啦！' : '阳光耗尽，进攻失败！';
+  else if (state.mode === 'izombie') title = isWin ? '脑子全部到手！' : '阳光用光了…';
   ctx.strokeText(title, W / 2, 226);
   ctx.fillStyle = isWin ? '#FFE066' : '#FF7A6A';
   ctx.fillText(title, W / 2, 226);
@@ -7264,12 +8208,12 @@ function drawEndOverlay(isWin) {
   var sub;
   if (state.mode === 'vase') {
     sub = '击倒僵尸 ' + state.kills + ' 只';
+  } else if (state.mode === 'izombie') {
+    var izLvE = IZ_LEVELS[(state.iz && state.iz.level) || 0];
+    if (isWin) sub = '通关「' + izLvE.name + '」· 用时 ' + state.time.toFixed(1) + ' 秒';
+    else sub = '剩余脑子 ' + (state.iz ? state.iz.brains.filter(function (b) { return b; }).length : 0) + ' 个 · 剩余阳光 ' + state.sun;
   } else if (state.mode === 'boss') {
     sub = isWin ? '成功击败僵尸大王 · 击倒僵尸 ' + state.kills + ' 只' : '击倒僵尸 ' + state.kills + ' 只';
-  } else if (state.mode === 'izombie' && state.iz && state.iz.brains) {
-    var izEaten = 0;
-    for (var ie = 0; ie < state.iz.brains.length; ie++) if (!state.iz.brains[ie]) izEaten++;
-    sub = '吃掉脑子 ' + izEaten + ' / ' + state.iz.brains.length;
   } else {
     sub = '击倒僵尸 ' + state.kills + ' 只 · 撑到第 ' + Math.max(1, state.waveIndex + 1) + ' 波';
   }
@@ -7277,7 +8221,10 @@ function drawEndOverlay(isWin) {
   ctx.fillStyle = '#F6EEDC';
   ctx.fillText(sub, W / 2, 318);
 
-  drawButton(BTN_RESTART, '再来一局', state.menuT);
+  if (isWin && state.mode === 'izombie' && state.iz && state.iz.level + 1 < IZ_LEVELS.length) {
+    drawButton(BTN_IZ_NEXT, '下一关', state.menuT);
+  }
+  drawButton(BTN_RESTART, state.mode === 'izombie' ? '再来一次' : '再来一局', state.menuT);
   drawExitButton();
 }
 
@@ -7291,7 +8238,8 @@ function render() {
     drawMenu(t);
     return;
   }
-  if (state.status === 'rogue_confirm') { drawMenu(state.menuT); drawRogueConfirm(); return; }
+  if (state.status === 'rogue_confirm') { drawMenu(state.animT); drawRogueConfirm(); return; }
+  if (state.status === 'rogue_tier') { drawRogueTierSelect(); return; }
   if (state.status === 'rogue_map') { drawRogueMap(); return; }
   if (state.status === 'rogue_event') { drawRogueEvent(); return; }
   if (state.status === 'rogue_shop') { drawRogueShop(); return; }
@@ -7302,12 +8250,17 @@ function render() {
   if (state.status === 'meta_panel') { drawMetaPanel(); return; }
   if (state.status === 'codex') { drawCodex(); return; }
   if (state.status === 'classic_setup') { drawClassicSetup(); return; }
+  if (state.status === 'iz_select') { drawIzSelect(); return; }
 
   ctx.save();
   var sh = state.shake;
   if (sh > 0) ctx.translate(rand(-sh, sh), rand(-sh, sh));
 
   drawBackground();
+
+  // 顶部栏（卡槽 / 阳光 / 按钮）先于场上单位绘制：
+  // 最上排敌人模型会向上超出到顶部栏区域，先画顶部栏可避免卡槽遮住敌人模型。
+  drawTopBar(t);
 
   // 推车
   if (state.mode === 'rogue') drawMowerSlots();
@@ -7319,6 +8272,39 @@ function render() {
   if (state.mode === 'vase' || state.vaseRogue || state.vases.length) {
     var vsArr = state.vases.slice().sort(function (a, b) { return a.row - b.row; });
     for (var vv = 0; vv < vsArr.length; vv++) drawVase(vsArr[vv]);
+  }
+
+  // 墓碑（夜晚关卡）
+  if (state.graves && state.graves.length) {
+    for (var gr = 0; gr < state.graves.length; gr++) {
+      var gvo = state.graves[gr];
+      ctx.save();
+      ctx.translate(gvo.x, gvo.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 34, 30, 8, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#8E96A2';
+      ctx.strokeStyle = '#5A6270';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-22, 34);
+      ctx.lineTo(-22, -6);
+      ctx.quadraticCurveTo(-22, -38, 0, -38);
+      ctx.quadraticCurveTo(22, -38, 22, -6);
+      ctx.lineTo(22, 34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#6E7684';
+      ctx.fillRect(-14, -18, 28, 6);
+      ctx.fillRect(-14, -6, 28, 6);
+      ctx.fillStyle = '#5A6270';
+      ctx.fillRect(-3, -18, 6, 18);
+      ctx.fillStyle = 'rgba(120,200,140,0.5)';
+      ctx.beginPath(); ctx.ellipse(-14, 28, 8, 4, -0.4, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
   }
 
   // 脑子（我是僵尸）
@@ -7385,7 +8371,6 @@ function render() {
   ctx.restore();
 
   // 顶部 UI
-  drawTopBar(t);
   drawBossBar();
   drawProgress();
 
@@ -7407,18 +8392,20 @@ function handleDown(x, y) {
     if (inRect(x, y, BTN_START)) openClassicSetup('adventure');
     else if (inRect(x, y, BTN_BOSS)) openClassicSetup('boss');
     else if (inRect(x, y, BTN_VASE)) openClassicSetup('vase');
-    else if (inRect(x, y, BTN_ROGUE)) { if (loadRogueSave()) { state.status = 'rogue_confirm'; state.hover = null; } else startRogue(); }
-    else if (inRect(x, y, BTN_IZOMBIE)) startIzombie();
+    else if (inRect(x, y, BTN_ROGUE)) { if (loadRogueSave()) { state.status = 'rogue_confirm'; state.hover = null; } else openRogueTierSelect(); }
+    else if (inRect(x, y, BTN_IZOMBIE)) openIzSelect();
     else if (inRect(x, y, BTN_META)) { state.status = 'meta_panel'; state.hover = null; }
     else if (inRect(x, y, BTN_CODEX)) { state.status = 'codex'; codex.page = 0; codex.sel = null; state.hover = null; }
     return;
   }
   if (state.status === 'rogue_confirm') {
     if (inRect(x, y, BTN_SAVE_LOAD)) { resumeRogue(); return; }
-    if (inRect(x, y, BTN_SAVE_NEW)) { startRogue(); return; }
+    if (inRect(x, y, BTN_SAVE_NEW)) { openRogueTierSelect(); return; }
     if (inRect(x, y, BTN_SAVE_CANCEL)) { state.status = 'menu'; state.hover = null; return; }
     return;
   }
+  if (state.status === 'rogue_tier') { handleRogueTierDown(x, y); return; }
+  if (state.status === 'iz_select') { handleIzSelectDown(x, y); return; }
   if (state.status === 'codex') { handleCodexDown(x, y); return; }
   if (state.status === 'meta_panel') {
     if (inRect(x, y, BTN_META_BACK)) { state.status = 'menu'; state.hover = null; }
@@ -7503,7 +8490,15 @@ function handleDown(x, y) {
     return;
   }
   if (state.status === 'win' || state.status === 'lose') {
-    if (inRect(x, y, BTN_RESTART)) newGame(state.mode);
+    if (state.mode === 'izombie' && state.status === 'win' && state.iz &&
+        state.iz.level + 1 < IZ_LEVELS.length && inRect(x, y, BTN_IZ_NEXT)) {
+      startIzombie(state.iz.level + 1);
+      return;
+    }
+    if (inRect(x, y, BTN_RESTART)) {
+      if (state.mode === 'izombie') startIzombie(state.iz ? (state.iz.level || 0) : 0);
+      else newGame(state.mode);
+    }
     return;
   }
   if (state.status === 'paused') {
@@ -7516,6 +8511,17 @@ function handleDown(x, y) {
   // 砸罐模式 / 肉鸽砸罐战斗：点罐子
   if (state.mode === 'vase' || state.vaseRogue) {
     if (y < TOP_H) {
+      for (var vci2 = 0; vci2 < state.cards.length; vci2++) {
+        var vcard = state.cards[vci2];
+        var vcx = (vcard.x !== undefined) ? vcard.x : (CARD_X0 + vci2 * CARD_STEP);
+        if (x >= vcx && x <= vcx + CARD_W && y >= CARD_Y && y <= CARD_Y + CARD_H) {
+          if (!vcard.settled) { sfx('deny'); return; }
+          var vck = vcard.key;
+          state.selected = state.selected === vck ? null : vck;
+          sfx('hit');
+          return;
+        }
+      }
       if (inRect(x, y, BTN_EXIT_TOP)) { goMenu(); return; }
       if (inRect(x, y, BTN_PAUSE)) { state.status = 'paused'; return; }
       if (inRect(x, y, BTN_MUTE)) { muted = !muted; return; }
@@ -7527,7 +8533,8 @@ function handleDown(x, y) {
       var vv = state.vases[vi];
       if (vv.col === vc && vv.row === vr) { smashVase(vv, false); return; }
     }
-    return;
+    // 没点到罐子：继续往下走，若已选中传送带植物卡则种到草坪上
+    if (!state.selected) return;
   }
 
   // 0. BOSS 罐中王的罐子：点击砸开
@@ -7650,7 +8657,7 @@ window.addEventListener('keydown', function (e) {
         state.bowlSel = idx;
       }
     } else if (card && state.status === 'playing' &&
-        (state.conveyorBattle ? card.settled : (state.sun >= PLANTS[card.key].cost && card.cd <= 0))) {
+        ((state.conveyorBattle || state.vaseBelt) ? card.settled : (state.sun >= PLANTS[card.key].cost && card.cd <= 0))) {
       state.selected = card.key;
     }
   } else if (e.key === 'Escape') {
@@ -7708,7 +8715,7 @@ var PVZ_PLANTS = {
   garlic:      { name: '奶蒜',       cost: 50,  hp: 400, cd: 7.5, cls: true, kind: 'garlic', desc: '被啃食后让僵尸换到相邻行' },
   spikeweed:   { name: '奶刺',       cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'spike', dps: 20, desc: '扎伤经过的僵尸，每秒 20 伤害' },
   spikerock:   { name: '奶刺王',     cost: 125, hp: 300, cd: 7.5, cls: true, kind: 'spike', dps: 40, desc: '强化奶刺，每秒 40 伤害' },
-  umbrellaleaf: { name: '叶子保护奶', cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'passive', desc: '撑开叶子，保护周围 3×3 植物免受蹦极与投石攻击' },
+  umbrellaleaf: { name: '叶子保护奶', cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'passive', desc: '撑开叶子，保护周围植物（装饰效果）' },
   lilypad:     { name: '睡奶',       cost: 25,  hp: 300, cd: 7.5, cls: true, kind: 'lily', aquatic: true, desc: '铺在水面上，让普通植物可以种在水路' },
   flowerpot:   { name: '花奶',       cost: 25,  hp: 300, cd: 7.5, cls: true, kind: 'passive', desc: '花奶，便宜的小垫子' },
 
@@ -7729,7 +8736,7 @@ var PVZ_PLANTS = {
   plantern:    { name: '奶灯花',     cost: 25,  hp: 300, cd: 7.5, cls: true, kind: 'passive', desc: '在浓雾中照亮周围区域' },
   blover:      { name: '三叶奶',     cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'blover', desc: '吹走场内所有气球僵尸' },
   coffeebean:  { name: '奶啡豆',     cost: 75,  hp: 300, cd: 7.5, cls: true, kind: 'coffee', desc: '唤醒周围 3×3 内睡着的蘑菇' },
-  gravebuster: { name: '墓碑吞奶者', cost: 75,  hp: 300, cd: 7.5, cls: true, kind: 'gravebuster', desc: '清理墓碑（本作无墓碑，作为一次性植物）' },
+  gravebuster: { name: '墓碑吞奶者', cost: 75,  hp: 300, cd: 7.5, cls: true, kind: 'gravebuster', desc: '种在墓碑上将其清除（夜晚关卡会出现墓碑）' },
   waterpot:    { name: '奶盆',       cost: 50,  hp: 300, cd: 7.5, cls: true, kind: 'waterpot', desc: '放在陆地上当底座，让水生植物也能种在陆地' },
   imitater:    { name: '奶仿者',     cost: 50,  hp: 300, cd: 30, cls: true, kind: 'imitate', desc: '种下后随机变成卡组里的另一种植物' }
 };
@@ -7772,10 +8779,10 @@ var PVZ_ZOMBIES = {
   balloon:       { name: '气球僵尸',       hp: 200,  speed: 24, dps: 55, flying: true, w: 2, min: 5 },
   digger:        { name: '挖掘僵尸',       hp: 500,  speed: 28, dps: 55, digger: true, w: 1.6, min: 5 },
   pogo:          { name: '跳跳僵尸',       hp: 500,  speed: 28, dps: 55, jump: true, jumps: 2, w: 1.6, min: 6 },
-  bobsled:       { name: '雪橇车僵尸',     hp: 1200, speed: 36, dps: 80, vehicle: true, land: true, w: 1.4, min: 6 },
+  bobsled:       { name: '雪橇车僵尸',     hp: 1200, speed: 36, dps: 80, vehicle: true, land: true, sledTeam: true, w: 1.4, min: 6 },
   yeti:          { name: '雪人僵尸',       hp: 1350, speed: 26, dps: 80, w: 1, min: 6 },
   catapult:      { name: '投石车僵尸',     hp: 850,  speed: 16, dps: 55, catapult: true, land: true, w: 1.4, min: 6 },
-  ladder:        { name: '梯子僵尸',       hp: 500,  armor: 500,  armorType: 'ladder',    speed: 24, dps: 55, jump: true, w: 3, min: 3 },
+  ladder:        { name: '梯子僵尸',       hp: 500,  speed: 24, dps: 55, jump: true, w: 3, min: 3 },
   bungee:        { name: '蹦极僵尸',       hp: 500,  speed: 0,  dps: 0,  bungee: true, w: 0.8, min: 6 },
   gargantuar:    { name: '巨人僵尸',       hp: 3000, speed: 10, dps: 0,  smash: true, big: true, w: 1.2, min: 8 },
   gargantuar_red: { name: '红眼巨人',      hp: 6000, speed: 10, dps: 0,  smash: true, big: true, red: true, w: 0.4, min: 9 },
@@ -7785,8 +8792,8 @@ var PVZ_ZOMBIES = {
   gatling_z:     { name: '奶枪射手僵尸',   hp: 300,  speed: 17, dps: 55, plantHead: 'gatlingpea', w: 1.2, min: 5 },
   tallnut_z:     { name: '高奶果僵尸',     hp: 4000, speed: 11, dps: 55, plantHead: 'tallnut', w: 0.8, min: 6 },
   squash_z:      { name: '窝奶僵尸',       hp: 300,  speed: 18, dps: 55, plantHead: 'squash', w: 0.9, min: 5 },
-  zomboss:       { name: '僵王博士',       hp: 9000, speed: 5,  dps: 320, big: true, isBoss: true, w: 0, min: 99 },
-  vaseboss:      { name: '罐中王',         hp: 9000, speed: 5,  dps: 320, big: true, isBoss: true, vaseBoss: true, w: 0, min: 99 }
+  zomboss:       { name: '僵王博士',       hp: 45000, speed: 5,  dps: 320, big: true, isBoss: true, w: 0, min: 99 },
+  vaseboss:      { name: '罐中王',         hp: 45000, speed: 5,  dps: 320, big: true, isBoss: true, vaseBoss: true, w: 0, min: 99 }
 };
 
 for (var pvzZ in PVZ_ZOMBIES) {
@@ -7795,8 +8802,8 @@ for (var pvzZ in PVZ_ZOMBIES) {
   ZOMBIES[pvzZ] = PVZ_ZOMBIES[pvzZ];
 }
 
-/* ---- 肉鸽：卡槽配置（初始 6 张：向日奶/奶豆射手/土豆奶/小奶菇/睡奶/三叶奶，事件/藏品可扩至 10 格） ---- */
-ROGUE_START_CARDS = ['sunflower', 'peashooter', 'potatomine', 'puffshroom', 'lilypad', 'blover'];
+/* ---- 肉鸽：卡槽配置（初始 7 张：向日奶/奶豆射手/土豆奶/小奶菇/睡奶/三叶奶/花奶，事件/藏品可扩至 10 格） ---- */
+ROGUE_START_CARDS = ['sunflower', 'peashooter', 'potatomine', 'puffshroom', 'lilypad', 'blover', 'flowerpot'];
 ROGUE_EXTRA_CARDS = [];
 ROGUE_PLANT_PRICE = {};
 for (var rpI = 0; rpI < PVZ_PLANT_ORDER.length; rpI++) {
@@ -7818,6 +8825,75 @@ var CLASSIC_MAPS = {
 };
 var CLASSIC_MAP_ORDER = ['day', 'night', 'pool', 'poolnight', 'fog', 'roof'];
 var CLASSIC_DEFAULT_DECK = ['sunflower', 'peashooter', 'wallnut', 'potatomine', 'snowpea', 'cherrybomb', 'repeater', 'cabbagepult', 'cactus', 'spikeweed'];
+var CLASSIC_WAVES = 10;
+
+/* ---- 经典模式波次生成 ---- */
+function buildClassicWaves(mapKey) {
+  var M = CLASSIC_MAPS[mapKey] || CLASSIC_MAPS.day;
+  var landRows = [], waterRows = [];
+  for (var r = 0; r < M.rows; r++) {
+    if (M.water.indexOf(r) >= 0) waterRows.push(r); else landRows.push(r);
+  }
+  var cands = [];
+  for (var k in PVZ_ZOMBIES) {
+    var zd = PVZ_ZOMBIES[k];
+    if (!zd.w || zd.w <= 0 || zd.isBoss) continue;
+    if (zd.water && !waterRows.length) continue;
+    cands.push(k);
+  }
+  var waves = [];
+  for (var w = 0; w < CLASSIC_WAVES; w++) {
+    var finalW = (w === CLASSIC_WAVES - 1);
+    var big = (w === 4 || finalW);
+    var WAVE_COUNTS = [1, 1, 2, 2, 4, 3, 3, 4, 4, 9];
+    var count = WAVE_COUNTS[w];
+    var list = [];
+    if (big) {
+      var fr = waterRows.length && Math.random() < 0.3 ? waterRows[0] : landRows[(Math.random() * landRows.length) | 0];
+      list.push({ type: 'flag', row: fr });
+    }
+    if (finalW && Math.random() < 0.35) {
+      list.push({ type: 'zomboss', row: landRows[(landRows.length / 2) | 0] });
+    }
+    for (var i = 0; i < count; i++) {
+      var total = 0, arr = [];
+      for (var c = 0; c < cands.length; c++) {
+        var kk = cands[c], zd2 = PVZ_ZOMBIES[kk];
+        if ((zd2.min || 0) > w) continue;
+        var wt = zd2.w;
+        if (finalW && (kk === 'gargantuar' || kk === 'gargantuar_red' || kk === 'football' || kk === 'bucket')) wt *= 2.4;
+        if (M.night && (kk === 'digger' || kk === 'balloon')) wt *= 1.6;
+        if (M.roof && (kk === 'catapult' || kk === 'ladder' || kk === 'bungee' || kk === 'balloon')) wt *= 2;
+        if (!M.night && kk === 'digger') wt *= 0.5;
+        if (waterRows.length && (kk === 'duckytube' || kk === 'snorkel' || kk === 'dolphinrider' || kk === 'zomboni' || kk === 'bobsled')) wt *= 1.7;
+        // 避免连续同一种过多：小权重微调
+        total += wt;
+        arr.push({ k: kk, w: wt });
+      }
+      var roll = Math.random() * total, pick = 'normal';
+      for (var c2 = 0; c2 < arr.length; c2++) { roll -= arr[c2].w; if (roll <= 0) { pick = arr[c2].k; break; } }
+      var zdef = PVZ_ZOMBIES[pick];
+      var row;
+      if (zdef.water) row = waterRows[(Math.random() * waterRows.length) | 0];
+      else if (zdef.flying) row = (Math.random() * M.rows) | 0;
+      else row = landRows[(Math.random() * landRows.length) | 0];
+      list.push({ type: pick, row: row });
+    }
+    // 打乱出场顺序
+    for (var s = list.length - 1; s > 0; s--) {
+      var j = (Math.random() * (s + 1)) | 0;
+      var tmp = list[s]; list[s] = list[j]; list[j] = tmp;
+    }
+    var items = [];
+    for (var m = 0; m < list.length; m++) {
+      items.push({ type: list[m].type, row: list[m].row, delay: big ? rand(0.22, 0.62) : rand(0.45, 1.05) });
+    }
+    if (items.length) items[0].delay = 0;
+    waves.push({ list: items, big: big, bossWave: false, delay: big ? 34 : 30 });
+  }
+  return waves;
+}
+
 /* ---- 冒险模式波次（12 波，地图感知，最终波僵尸大王） ---- */
 function buildAdventureWaves(mapKey) {
   var M = CLASSIC_MAPS[mapKey] || CLASSIC_MAPS.day;
@@ -7941,6 +9017,15 @@ function classicInitZombie(z, def) {
   if (def.flying) z.flying = true;
   if (def.digger) { z.digging = true; }
   if (def.vehicle) z.vehicle = true;
+  if (def.sledTeam) z.sledTeam = true;
+  if (state.mode === 'rogue' && run && run.tier > 0) {
+    var tm = rogueTierEnemyMods(def, rogueDiffLayer());
+    if (tm.hpMul !== 1) { z.hp *= tm.hpMul; z.maxHp *= tm.hpMul; }
+    if (tm.armorMul !== 1 && z.armor) z.armor *= tm.armorMul;
+    if (tm.speedMul !== 1) z.speed *= tm.speedMul;
+    if (tm.dpsMul !== 1) z.dps *= tm.dpsMul;
+    if (tm.eliteShield) z.eliteShieldT = 20;
+  }
   if (def.submerge) z.submerge = true;
   if (def.smash) z.smash = true;
   if (def.jackbox) z.jackbox = true;
@@ -7953,6 +9038,7 @@ function classicInitZombie(z, def) {
     z.bungee = true;
     z.yOff = -300;
     z.bungeeT = 1.3;
+    z.bungeeLeaving = false;
     var cands = [];
     for (var i = 0; i < state.plants.length; i++) {
       var p = state.plants[i];
@@ -7966,6 +9052,7 @@ function classicInitZombie(z, def) {
     } else {
       z.x = W + 200;
       z.bungeeT = 0.01;
+      z.bungeeLeaving = true;
     }
   }
   if (def.summon) {
@@ -7977,15 +9064,6 @@ function classicInitZombie(z, def) {
       bz.stun = 0.3;
     }
   }
-}
-
-/* ---- 检查某格是否受周围 3×3 叶子保护奶保护 ---- */
-function hasUmbrellaProtection(row, col, st) {
-  for (var i = 0; i < st.plants.length; i++) {
-    var u = st.plants[i];
-    if (!u.dead && u.type === 'umbrellaleaf' && Math.abs(u.row - row) <= 1 && Math.abs(u.col - col) <= 1) return u;
-  }
-  return null;
 }
 
 /* ---- 僵尸特殊状态：返回 true 表示本帧已处理完 ---- */
@@ -8004,32 +9082,32 @@ function classicZombieSpecial(z, dt, st) {
     return true;
   }
   if (z.bungee) {
+    if (z.bungeeLeaving) {
+      // 偷完植物后带着植物升空离场
+      z.bungeeT -= dt;
+      if (z.bungeeT <= 0) {
+        z.yOff -= 340 * dt;
+        if (z.yOff < -340) z.removeMe = true;
+      }
+      return true;
+    }
     z.bungeeT -= dt;
     if (z.yOff < 0) z.yOff = Math.min(0, z.yOff + 320 * dt);
     if (z.bungeeT <= 0) {
       if (z.targetPlant && !z.targetPlant.dead) {
         var tp = z.targetPlant;
-        var umb = hasUmbrellaProtection(tp.row, tp.col, st);
-        if (umb) {
-          umb.pop = 0.4;
-          spawnParticles(umb.x, umb.y - 30, 12, '#7BD44A', 140, 200);
-          addFloat(tp.x, tp.y - 34, '弹飞！', '#B8FF9A');
-          sfx('hit');
-        } else {
-          tp.dead = true;
-          spawnParticles(tp.x, tp.y, 12, '#B8E986', 120, 260);
-          addFloat(tp.x, tp.y - 30, '被偷走了！', '#FF9A6A');
-          sfx('shovel');
-        }
+        tp.dead = true;
+        spawnParticles(tp.x, tp.y, 12, '#B8E986', 120, 260);
+        addFloat(tp.x, tp.y - 30, '被偷走了！', '#FF9A6A');
+        sfx('shovel');
         z.targetPlant = null;
-        z.bungeeT = 1.6;
+        z.bungeeLeaving = true;
+        z.bungeeT = 0.6;
         z.yOff = 0;
-      } else if (z.targetPlant === null && z.yOff >= 0) {
-        z.yOff -= 300 * dt;
-        if (z.yOff < -320) z.removeMe = true;
-      } else if (!z.targetPlant && z.bungeeT <= 0) {
-        z.yOff -= 300 * dt;
-        if (z.yOff < -320) z.removeMe = true;
+      } else {
+        z.targetPlant = null;
+        z.bungeeLeaving = true;
+        z.bungeeT = 0.4;
       }
     }
     return true;
@@ -8046,6 +9124,32 @@ function classicZombieSpecial(z, dt, st) {
       spawnParticles(z.x, cellY(z.row) + 16, 18, '#C9A86A', 160, 300);
       sfx('hit');
     }
+    return true;
+  }
+  if (z.sledTeam && !z.sledGone) {
+    // 雪橇车：高速滑行，撞到植物（或血量耗尽/冲到底）后雪橇碎裂，跳下 3 只僵尸
+    z.x -= z.speed * dt * (z.slowT > 0 ? 0.5 : 1);
+    var sledHit = z.hp <= 0;
+    if (!sledHit) {
+      for (var sp2 = 0; sp2 < st.plants.length; sp2++) {
+        var spl = st.plants[sp2];
+        if (spl.dead || spl.row !== z.row) continue;
+        if (spl.x >= z.x - 56 && spl.x <= z.x + 8) { sledHit = true; break; }
+      }
+    }
+    if (sledHit) {
+      z.sledGone = true;
+      for (var bk = 0; bk < 3; bk++) {
+        var kid = spawnZombie(z.row, 'normal', z.x + 8 + bk * 26);
+        kid.stun = 0.45;
+      }
+      spawnParticles(z.x, cellY(z.row), 16, '#DCEBFF', 170, 280);
+      addFloat(z.x, cellY(z.row) - 50, '雪橇小队下车！', '#BFE8FF');
+      sfx('hit');
+      z.removeMe = true;
+      return true;
+    }
+    if (z.x < GRID_X + 2) { classicBreach(z, st); return true; }
     return true;
   }
   if (z.vehicle) {
@@ -8076,19 +9180,11 @@ function classicZombieSpecial(z, dt, st) {
           if (!tgt || pc.x > tgt.x) tgt = pc;
         }
         if (tgt) {
-          var umbC = hasUmbrellaProtection(tgt.row, tgt.col, st);
-          if (umbC) {
-            umbC.pop = 0.4;
-            spawnParticles(tgt.x, tgt.y - 24, 8, '#7BD44A', 120, 180);
-            addFloat(tgt.x, tgt.y - 34, '挡住了！', '#B8FF9A');
-            sfx('hit');
-          } else {
-            tgt.hp -= 160;
-            tgt.hurt = 0.1;
-            spawnParticles(tgt.x, tgt.y, 10, '#E58B3A', 120, 240);
-            addFloat(tgt.x, tgt.y - 30, '-160', '#FF9A6A');
-            sfx('hit');
-          }
+          tgt.hp -= 160;
+          tgt.hurt = 0.1;
+          spawnParticles(tgt.x, tgt.y, 10, '#E58B3A', 120, 240);
+          addFloat(tgt.x, tgt.y - 30, '-160', '#FF9A6A');
+          sfx('hit');
         }
       }
     }
@@ -8169,16 +9265,11 @@ function classicEatHook(z, target, dt, st) {
     return 'skip';
   }
   if (target.type === 'garlic') {
-    var zWater = !!(PVZ_ZOMBIES[z.type] && PVZ_ZOMBIES[z.type].water);
-    var adj = [];
-    if (z.row > 0 && isWaterCell(0, z.row - 1) === zWater) adj.push(z.row - 1);
-    if (z.row < ROWS - 1 && isWaterCell(0, z.row + 1) === zWater) adj.push(z.row + 1);
-    if (!adj.length) return null;
-    target.hp -= 80;
-    target.hurt = 0.12;
-    if (target.hp <= 0) target.dead = true;
-    z.row = adj[(Math.random() * adj.length) | 0];
-    addFloat(z.x, cellY(z.row) - 60, '换行！', '#FFF3B0');
+    target.dead = true;
+    var nr = z.row;
+    while (nr === z.row && ROWS > 1) nr = (Math.random() * ROWS) | 0;
+    z.row = nr;
+    addFloat(z.x, cellY(nr) - 60, '换行！', '#FFF3B0');
     sfx('hit');
     return 'skip';
   }
@@ -8447,32 +9538,20 @@ function classicUpdatePlant(p, def, dt, st) {
   } else if (kind === 'magnet') {
     p.timer -= dt;
     if (p.timer <= 0) {
-      var mt = null, mMode = null;
+      var mt = null;
       for (var mz2 = 0; mz2 < st.zombies.length; mz2++) {
         var zmag = st.zombies[mz2];
-        if (zmag.dying || zmag.charmed) continue;
-        if (Math.abs(zmag.row - p.row) > 1 || Math.abs(zmag.x - p.x) >= CELL_W * 2.6) continue;
-        var mode = null;
-        if (zmag.armor > 0 && ['bucket', 'helmet', 'door', 'ladder'].indexOf(zmag.armorType) >= 0) mode = 'armor';
-        else if (zmag.type === 'pogo' && zmag.jumps > 0) mode = 'pogo';
-        else if (zmag.jackbox) mode = 'jackbox';
-        if (!mode) continue;
-        if (!mt || zmag.x < mt.x) { mt = zmag; mMode = mode; }
+        if (zmag.dying || zmag.charmed || !zmag.armor || zmag.armor <= 0) continue;
+        if (['bucket', 'helmet', 'door', 'ladder', 'pogo', 'jackbox'].indexOf(zmag.armorType) < 0) continue;
+        if (Math.abs(zmag.row - p.row) <= 1 && Math.abs(zmag.x - p.x) < CELL_W * 2.6) {
+          if (!mt || zmag.x < mt.x) mt = zmag;
+        }
       }
       if (mt) {
-        var magMsg = '吸走护甲！';
-        if (mMode === 'armor') {
-          mt.armor = 0;
-          if (mt.type === 'ladder') mt.jumps = 0;
-        } else if (mMode === 'pogo') {
-          mt.jumps = 0;
-          magMsg = '吸走跳杆！';
-        } else if (mMode === 'jackbox') {
-          mt.jackbox = false;
-          magMsg = '吸走玩偶匣！';
-        }
+        mt.armor = 0;
+        mt.jumps = Math.min(mt.jumps || 0, 0);
         spawnParticles(mt.x, cellY(mt.row) - 40, 10, '#C0C8D0', 120, 160);
-        addFloat(mt.x, cellY(mt.row) - 60, magMsg, '#BFE8FF');
+        addFloat(mt.x, cellY(mt.row) - 60, '吸走护甲！', '#BFE8FF');
         sfx('shovel');
         p.pop = 0.4;
         p.timer = 14;
@@ -9123,7 +10202,7 @@ function drawClassicPlantEntity(p, t) {
   }
 
   // 血条
-  var showBar = p.type !== 'cherrybomb' && p.type !== 'jalapeno' && p.type !== 'iceshroom' && p.type !== 'doomshroom' && p.type !== 'coffeebean' && p.type !== 'blover';
+  var showBar = p.type !== 'cherrybomb' && p.type !== 'jalapeno' && p.type !== 'iceshroom' && p.type !== 'doomshroom' && p.type !== 'coffee' && p.type !== 'blover';
   if (showBar && (p.hp < p.maxHp || p.pumpkinHp > 0)) {
     var w = 46, x = p.x - w / 2, y = p.y - 54;
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -9297,7 +10376,7 @@ function drawPvzZombie(z, t) {
     }
   }
 
-  if ((z.type === 'polevault' || z.type === 'pogo') && (z.jumps > 0 || z.vaultT > 0)) {
+  if (z.type === 'polevault' || z.type === 'pogo') {
     z.vaultT = z.vaultT || 0;
     var lift = z.vaultT > 0 ? Math.sin(clamp(z.vaultT / 0.45, 0, 1) * Math.PI) * 50 : 0;
     ctx.translate(0, -lift);
@@ -9309,6 +10388,10 @@ function drawPvzZombie(z, t) {
     cEllipse(8, 6, 32, 12, '#5A9AC8');
     ctx.fillStyle = '#5A9AC8';
     ctx.beginPath(); ctx.moveTo(-24, 2); ctx.lineTo(-38, -8); ctx.lineTo(-30, 10); ctx.closePath(); ctx.fill();
+  }
+  if (z.type === 'ladder' && (!z.armor || z.armor <= 0)) {
+    ctx.strokeStyle = '#C89A4A'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(10, -96); ctx.lineTo(36, -30); ctx.stroke();
   }
   if (z.submerge) {
     cEllipse(8, -6, 30, 9, 'rgba(120,200,240,0.6)');
@@ -9329,7 +10412,7 @@ function drawPvzZombie(z, t) {
     ctx.fillStyle = '#FFD23C'; roundRect(ctx, -22, -96, 38, 14, 6); ctx.fill();
     cCircle(-3, -98, 8, '#FFE98A');
   }
-  if (z.type === 'jackinthebox' && z.jackbox) {
+  if (z.type === 'jackinthebox') {
     ctx.fillStyle = '#E5493C'; roundRect(ctx, -42, -44, 22, 26, 4); ctx.fill();
     ctx.fillStyle = '#FFD23C'; ctx.fillRect(-38, -40, 14, 4);
     ctx.strokeStyle = '#C89A4A'; ctx.lineWidth = 3;
@@ -9359,6 +10442,9 @@ function drawPvzZombie(z, t) {
     ctx.scale(0.56, 0.56);
     drawPvzPlantShape(z.plantHead, t, null);
     ctx.restore();
+  }
+  if (z.type === 'newspaper' && (!z.armor || z.armor <= 0)) {
+    ctx.fillStyle = '#F4F0DC'; roundRect(ctx, -36, -74, 38, 34, 3); ctx.fill();
   }
 
   // 减速冰霜
