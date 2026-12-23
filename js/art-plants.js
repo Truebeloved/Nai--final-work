@@ -1514,13 +1514,30 @@
     c.ellipse(p.x, p.y + 32, 27, 8, 0, 0, TAU);
     c.fill();
 
-    // 水路睡莲托底
+    // 水路睡莲 / 屋顶花奶盆 / 陆地蓝奶盆基座托底
     if (p.onWater) {
       var lpg = c.createRadialGradient(p.x - 6, p.y + 24, 4, p.x, p.y + 27, 36);
       lpg.addColorStop(0, '#7CE064'); lpg.addColorStop(1, '#2B8536');
       c.fillStyle = lpg;
       c.beginPath(); c.ellipse(p.x, p.y + 27, 36, 12, 0, 0.16, TAU - 0.16); c.lineTo(p.x, p.y + 27); c.closePath(); c.fill();
       inkStroke(c, '#1C5A22', 1.8);
+    }
+    if (p.base === 'flowerpot') {
+      var fg = c.createLinearGradient(p.x - 26, p.y + 20, p.x + 26, p.y + 34);
+      fg.addColorStop(0, '#E69250'); fg.addColorStop(1, '#9E4B1C');
+      c.fillStyle = fg;
+      c.beginPath(); c.ellipse(p.x, p.y + 28, 30, 10, 0, 0, TAU); c.fill();
+      inkStroke(c, '#5E2A0C', 1.7);
+      c.fillStyle = '#C97A42';
+      c.beginPath(); c.ellipse(p.x, p.y + 26, 22, 6, 0, 0, TAU); c.fill();
+    } else if (p.base === 'waterpot') {
+      var wg = c.createLinearGradient(p.x - 28, p.y + 20, p.x + 28, p.y + 34);
+      wg.addColorStop(0, '#5EA8EA'); wg.addColorStop(1, '#225890');
+      c.fillStyle = wg;
+      c.beginPath(); c.ellipse(p.x, p.y + 28, 32, 10.5, 0, 0, TAU); c.fill();
+      inkStroke(c, '#15345A', 1.7);
+      c.fillStyle = '#B8E8FF';
+      c.beginPath(); c.ellipse(p.x, p.y + 26, 23, 6, 0, 0, TAU); c.fill();
     }
 
     c.save();
