@@ -122,7 +122,7 @@
         entry.err = true;
         finish(false);
       };
-      im.src = entry.retries > 0 ? (src + '?r=' + entry.retries) : src;
+      im.src = src + (entry.retries > 0 ? ('?v=6&r=' + entry.retries) : '?v=6');
     }
 
     attempt();
