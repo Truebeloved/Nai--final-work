@@ -3488,6 +3488,10 @@ function getPlantPlacementState(col, row, key) {
     }
     if (water && !aquatic && !(existing && existing.type === 'lilypad')) return { ok: false, reason: '需睡奶' };
     if (key === 'cattail' && existing && existing.type === 'lilypad') return { ok: false, reason: '猫尾草除外' };
+    if ((['lilypad','waterpot','flowerpot'].indexOf(key) >= 0) && existing && (['lilypad','waterpot','flowerpot'].indexOf(existing.type) >= 0)) {
+      var okPair2 = (existing.type === 'lilypad' && (key === 'flowerpot' || key === 'waterpot')) || (existing.type === 'waterpot' && key === 'lilypad');
+      if (!okPair2) return { ok: false, reason: '基座冲突' };
+    }
     if (!water && aquatic && !(existing && (existing.type === 'waterpot' || existing.type === 'lilypad' || (existing.type === 'flowerpot' && key === 'lilypad')))) return { ok: false, reason: '需奶盆' };
     if (!water && roof && key !== 'flowerpot' && key !== 'waterpot' && !state.conveyorBattle && state.mode !== 'vase' && !state.vaseRogue) {
       var hasRoofBase = existing && (existing.type === 'flowerpot' || existing.type === 'lilypad' || (existing.type === 'waterpot' && aquatic));
@@ -3593,6 +3597,17 @@ function tryPlant(col, row, key) {
       sfx('deny');
       addFloat(cellX(col), cellY(row) - 30, '猫尾草不能种在睡奶上！', '#BFE8FF');
       return;
+    }
+    // 基座套作规则(最终版):允许的基座叠基座仅三种 ——
+    // 睡莲→花奶 / 睡莲→奶盆 / 奶盆→睡莲;其余(含同叠/花盆垫底/三层)一律拒绝
+    if ((['lilypad','waterpot','flowerpot'].indexOf(key) >= 0) && existing && (['lilypad','waterpot','flowerpot'].indexOf(existing.type) >= 0)) {
+      var okPair = (existing.type === 'lilypad' && (key === 'flowerpot' || key === 'waterpot')) ||
+                   (existing.type === 'waterpot' && key === 'lilypad');
+      if (!okPair) {
+        sfx('deny');
+        addFloat(cellX(col), cellY(row) - 30, '基座不能这样叠放！', '#BFE8FF');
+        return;
+      }
     }
     if (!water && aquatic && !(existing && (existing.type === 'waterpot' || existing.type === 'lilypad' || (existing.type === 'flowerpot' && key === 'lilypad')))) {
       sfx('deny');
