@@ -4,7 +4,7 @@
 > 厦门大学信息学院《计算思维导论》2026 秋季学期期末大作业  
 > 🎮 **在线试玩 (GitHub Pages)**：[https://truebeloved.github.io/Nai--final-work/](https://truebeloved.github.io/Nai--final-work/)
 
-一款基于原生 **HTML5 Canvas 2D** 与 **Web Audio API** 构建的零依赖网页塔防与肉鸽策略游戏，内置 **415 张全量 AI 手绘 WebP 高清美术资源**（50 株奶龙植物、33 种卡通僵尸与双 BOSS、196 件肉鸽藏品、6 张网格校准地图、43 种战场道具/弹道/节点/HUD 图标、50 幅奇遇事件插画与 35 枚成就奖杯，总计仅 **3.83 MB**），配合两阶段流式预加载实现秒开畅玩。
+一款基于原生 **HTML5 Canvas 2D** 与 **Web Audio API** 构建的零依赖网页塔防与肉鸽策略游戏，内置 **415 张全量 AI 手绘 WebP 高清美术资源**，配合两阶段流式预加载实现秒开畅玩。
 
 ---
 
