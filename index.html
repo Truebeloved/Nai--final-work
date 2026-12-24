@@ -48,9 +48,9 @@
 <body>
 <div id="wrap"><canvas id="game"></canvas></div>
 <div id="rotate-tip">↻ 横屏游玩体验更佳</div>
-<script src="js/sprites.js?v=3"></script>
-<script src="js/art-plants.js?v=3"></script>
-<script src="js/art-zombies.js?v=3"></script>
+<script src="js/sprites.js?v=4"></script>
+<script src="js/art-plants.js?v=4"></script>
+<script src="js/art-zombies.js?v=4"></script>
 <script>
 (function () {
 'use strict';
@@ -5014,25 +5014,13 @@ function drawVaseHud() {
 function drawZombie(z, t) { NLZombieArt.drawZombie(z, t); }
 function drawZombieHead(t) { NLZombieArt.drawZombieHead(t); }
 
-/* ---- 背景（纯高清手绘插画草坪 + 精准棋盘格光晕对齐 + 动态日光微尘） ---- */
+/* ---- 背景（纯像素级对齐手绘前院 + 动态日光微尘，零重复叠加假格子） ---- */
 function drawLawnBackground() {
   ctx.fillStyle = '#142612';
   ctx.fillRect(0, 0, W, H);
   var mapImg = window.NLSprites && window.NLSprites.getMap('day');
   if (!mapImg) return;
   ctx.drawImage(mapImg, 0, 0, W, H);
-  // 柔和棋盘格对齐微光（让 9x5 战斗格在手绘大场景上清晰对齐又不破坏插画质感）
-  for (var r = 0; r < ROWS; r++) {
-    for (var c = 0; c < COLS; c++) {
-      var gx = GRID_X + c * CELL_W;
-      var gy = GRID_Y + r * CELL_H;
-      ctx.fillStyle = ((r + c) % 2 === 0) ? 'rgba(255,255,220,0.055)' : 'rgba(20,58,12,0.065)';
-      ctx.fillRect(gx, gy, CELL_W, CELL_H);
-    }
-  }
-  ctx.strokeStyle = 'rgba(255,250,210,0.09)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(GRID_X + 0.5, GRID_Y + 0.5, GRID_W - 1, GRID_H - 1);
   // 漂浮日光花尘
   var mt = (state && (state.status === 'menu' ? state.menuT : state.animT)) || 0;
   for (var di = 0; di < 12; di++) {
@@ -7946,7 +7934,7 @@ function drawLoadingScreen(t) {
 
   ctx.font = 'bold 15px ' + FONT;
   ctx.fillStyle = 'rgba(246,238,210,0.92)';
-  var stageTxt = (pctInt >= 100) ? '资源就绪，欢迎进入奶龙庭院！' : (st.stageLabel + '  (' + st.done + ' / ' + st.total + ')');
+  var stageTxt = (pctInt >= 100) ? '资源就绪，欢迎进入奶龙庭院！' : st.stageLabel;
   ctx.fillText(stageTxt, W / 2, by + bh + 28);
 
   // 若极端弱网卡住超过 12 秒，提供安全跳过按钮避免永久阻塞
@@ -9821,38 +9809,25 @@ function drawClassicBackground() {
   ctx.fillRect(0, 0, W, H);
   if (mapImg) {
     ctx.drawImage(mapImg, 0, 0, W, H);
-    // 精准棋盘格光晕对齐 + 水路动态波光
+    // 6 张地图均已像素级校准对齐逻辑网格，仅在水路行叠加灵动水面波纹高光
     for (var r = 0; r < ROWS; r++) {
-      var isW = M.water.indexOf(r) >= 0;
+      if (M.water.indexOf(r) < 0) continue;
       for (var c = 0; c < COLS; c++) {
         var gx = GRID_X + c * CELL_W;
         var gy = GRID_Y + r * CELL_H;
-        if (isW) {
-          ctx.fillStyle = night ? 'rgba(20,90,140,0.16)' : 'rgba(42,188,238,0.14)';
-          ctx.fillRect(gx, gy, CELL_W, CELL_H);
-          // 灵动水面波纹高光
-          var ph = t * 1.65 + c * 0.72 + r * 1.3;
-          ctx.strokeStyle = night ? 'rgba(165,225,255,0.22)' : 'rgba(240,252,255,0.36)';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(gx + 16, gy + CELL_H * 0.34 + Math.sin(ph) * 2.5);
-          ctx.quadraticCurveTo(gx + CELL_W / 2, gy + CELL_H * 0.34 - 4 + Math.sin(ph) * 2.5, gx + CELL_W - 16, gy + CELL_H * 0.34 + Math.sin(ph) * 2.5);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(gx + 22, gy + CELL_H * 0.68 + Math.cos(ph) * 2.5);
-          ctx.quadraticCurveTo(gx + CELL_W / 2, gy + CELL_H * 0.68 - 3.5 + Math.cos(ph) * 2.5, gx + CELL_W - 22, gy + CELL_H * 0.68 + Math.cos(ph) * 2.5);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = ((r + c) % 2 === 0)
-            ? (night ? 'rgba(190,235,210,0.035)' : 'rgba(255,255,220,0.05)')
-            : (night ? 'rgba(8,22,18,0.07)' : 'rgba(24,48,14,0.055)');
-          ctx.fillRect(gx, gy, CELL_W, CELL_H);
-        }
+        var ph = t * 1.65 + c * 0.72 + r * 1.3;
+        ctx.strokeStyle = night ? 'rgba(165,225,255,0.20)' : 'rgba(240,252,255,0.34)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(gx + 16, gy + CELL_H * 0.34 + Math.sin(ph) * 2.5);
+        ctx.quadraticCurveTo(gx + CELL_W / 2, gy + CELL_H * 0.34 - 4 + Math.sin(ph) * 2.5, gx + CELL_W - 16, gy + CELL_H * 0.34 + Math.sin(ph) * 2.5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(gx + 22, gy + CELL_H * 0.68 + Math.cos(ph) * 2.5);
+        ctx.quadraticCurveTo(gx + CELL_W / 2, gy + CELL_H * 0.68 - 3.5 + Math.cos(ph) * 2.5, gx + CELL_W - 22, gy + CELL_H * 0.68 + Math.cos(ph) * 2.5);
+        ctx.stroke();
       }
     }
-    ctx.strokeStyle = night ? 'rgba(170,220,240,0.10)' : 'rgba(255,250,210,0.10)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(GRID_X + 0.5, GRID_Y + 0.5, GRID_W - 1, GRID_H - 1);
 
     // 环境生态微粒（黑夜萤火虫 / 白天日光尘）
     if (night) {
@@ -10142,8 +10117,8 @@ function handleClassicSetupDown(x, y) {
 /* ============================================================
  *  启动（绑定全新抽象奶龙植物 & 卡通僵尸美术模块）
  *  ========================================================== */
-NLPlantArt.bind({ ctx: ctx, roundRect: roundRect, clamp: clamp, rand: rand, FONT: FONT, PLANTS: PLANTS });
-NLZombieArt.bind({ ctx: ctx, roundRect: roundRect, clamp: clamp, cellY: cellY, FONT: FONT, PVZ_ZOMBIES: PVZ_ZOMBIES, drawPvzPlantShape: NLPlantArt.drawPvzPlantShape });
+NLPlantArt.bind({ ctx: ctx, roundRect: roundRect, clamp: clamp, rand: rand, getCellH: function () { return CELL_H; }, FONT: FONT, PLANTS: PLANTS });
+NLZombieArt.bind({ ctx: ctx, roundRect: roundRect, clamp: clamp, cellY: cellY, getCellH: function () { return CELL_H; }, FONT: FONT, PVZ_ZOMBIES: PVZ_ZOMBIES, drawPvzPlantShape: NLPlantArt.drawPvzPlantShape });
 if (window.NLSprites) {
   NLSprites.preloadAll(PVZ_PLANT_ORDER, Object.keys(PVZ_ZOMBIES), CLASSIC_MAP_ORDER, Object.keys(RELICS));
 }
