@@ -1,11 +1,10 @@
 /* ============================================================
- *  奶龙大战僵尸 — 分级优先高清资源加载器 (js/sprites.js)
- *  涵盖 50 株奶龙植物 + 33 种卡通僵尸 + 196 件藏品 + 6 张地图 + 3D 标志奶龙
- *  支持 file:// 本地双击与 GitHub Pages 在线极速秒开：
- *   - Tier 0（首屏秒开）：主菜单背景 day.jpg + 3D 奶龙 + 投篮僵尸（优先拉取）
- *   - Tier 1（核心战斗）：6 地图 + 50 植物 + 33 僵尸，按小并发队列平滑预热
- *   - Tier 2（196 藏品）：按需即刻加载（打开图鉴/商店/奖励立即拉取），空闲低优先级预热
- *   - 弱网断连自动重试，彻底杜绝 GitHub Pages 并发拥塞导致的回退矢量图问题
+ *  奶龙大战僵尸 — 全量高清资源加载引擎 (js/sprites.js)
+ *  涵盖 50 株奶龙植物 + 33 种卡通僵尸 + BOSS + 196 件藏品 + 6 张地图 + 3D 奶龙
+ *  支持本地 file:// 与 GitHub Pages 线上全量预加载：
+ *   - 严格按阶段加载：主视觉与地图 -> 50 株植物 -> 33 种僵尸/BOSS -> 196 件藏品
+ *   - 配合启动加载动画等待资源就绪后再进入主界面，彻底杜绝旧版占位图闪现
+ *   - 弱网断连自动重试 2 次（带防缓存重试参数），确保每张贴图可靠到位
  *  ========================================================== */
 (function (global) {
   'use strict';
@@ -42,26 +41,44 @@
   var relics = {};
   var maps = {};
   var ui = {};
-  var totalCount = 0;
-  var loadedCount = 0;
 
-  var bgQueue = [];
-  var bgActive = 0;
-  var bgStarted = false;
-  var BG_CONCURRENCY = 6;
+  var totalPlanned = 0;
+  var doneCount = 0;
+  var okCount = 0;
+  var errCount = 0;
+  var stageCounts = {
+    scene: { total: 0, done: 0 },
+    plant: { total: 0, done: 0 },
+    zombie: { total: 0, done: 0 },
+    relic: { total: 0, done: 0 }
+  };
 
-  function loadImg(bucket, key, src, highPriority, onDone) {
+  var queue = [];
+  var active = 0;
+  var CONCURRENCY = 12;
+
+  function loadImg(bucket, key, src, stage, highPriority, onDone) {
     var existing = bucket[key];
     if (existing) {
       if (onDone && (existing.ok || existing.err)) onDone(existing);
       return existing;
     }
-    totalCount++;
-    var entry = { img: null, ok: false, err: false, retries: 0 };
+    var entry = { img: null, ok: false, err: false, retries: 0, counted: false };
     bucket[key] = entry;
+
+    function finish(success) {
+      if (entry.counted) return;
+      entry.counted = true;
+      doneCount++;
+      if (success) okCount++;
+      else errCount++;
+      if (stage && stageCounts[stage]) stageCounts[stage].done++;
+      if (onDone) onDone(entry);
+    }
+
     if (typeof Image === 'undefined') {
       entry.err = true;
-      if (onDone) onDone(entry);
+      finish(false);
       return entry;
     }
 
@@ -74,18 +91,16 @@
         entry.img = im;
         entry.ok = (im.naturalWidth > 0 && im.naturalHeight > 0);
         entry.err = !entry.ok;
-        loadedCount++;
-        if (onDone) onDone(entry);
+        finish(entry.ok);
       };
       im.onerror = function () {
         if (entry.retries < 2) {
           entry.retries++;
-          setTimeout(attempt, 400 * entry.retries);
+          setTimeout(attempt, 350 * entry.retries);
           return;
         }
         entry.err = true;
-        loadedCount++;
-        if (onDone) onDone(entry);
+        finish(false);
       };
       im.src = entry.retries > 0 ? (src + '?r=' + entry.retries) : src;
     }
@@ -94,116 +109,137 @@
     return entry;
   }
 
-  function pumpBgQueue() {
-    while (bgActive < BG_CONCURRENCY && bgQueue.length > 0) {
-      var job = bgQueue.shift();
+  function pumpQueue() {
+    while (active < CONCURRENCY && queue.length > 0) {
+      var job = queue.shift();
       if (job.bucket[job.key]) continue;
-      bgActive++;
-      loadImg(job.bucket, job.key, job.src, false, function () {
-        bgActive--;
-        pumpBgQueue();
+      active++;
+      loadImg(job.bucket, job.key, job.src, job.stage, job.high, function () {
+        active--;
+        pumpQueue();
       });
     }
   }
 
-  function enqueueBg(bucket, key, src) {
+  function enqueue(bucket, key, src, stage, high) {
     if (bucket[key]) return;
-    bgQueue.push({ bucket: bucket, key: key, src: src });
-  }
-
-  function startBgQueue() {
-    if (bgStarted) return;
-    bgStarted = true;
-    pumpBgQueue();
+    totalPlanned++;
+    if (stage && stageCounts[stage]) stageCounts[stage].total++;
+    queue.push({ bucket: bucket, key: key, src: src, stage: stage, high: !!high });
   }
 
   function preloadAll(plantKeys, zombieKeys, mapKeys, relicKeys) {
     var i, k;
 
-    // 1. Tier 0（首屏 3 张核心图优先秒开，避免被几百张图堵死）
-    var heroRemaining = 0;
-    function onHeroDone() {
-      heroRemaining--;
-      if (heroRemaining <= 0) startBgQueue();
-    }
-    var heroList = [
-      { bucket: maps, key: 'day', src: 'assets/maps/day.jpg', ok: !!READY_MAPS.day },
-      { bucket: ui, key: 'nailong_hero', src: 'assets/ui/nailong_hero.png', ok: !!READY_UI.nailong_hero },
-      { bucket: zombies, key: 'catapult', src: 'assets/zombies/catapult.png', ok: !!READY_ZOMBIES.catapult }
-    ];
-    for (i = 0; i < heroList.length; i++) {
-      if (heroList[i].ok) heroRemaining++;
-    }
-    for (i = 0; i < heroList.length; i++) {
-      if (heroList[i].ok) {
-        loadImg(heroList[i].bucket, heroList[i].key, heroList[i].src, true, onHeroDone);
-      }
-    }
-    // 兜底：最多 2 秒后无论如何启动后台队列
-    setTimeout(startBgQueue, 2000);
-
-    // 2. Tier 1（其余 5 张地图 -> 50 株植物 -> 33 种僵尸 + boss）
+    // 阶段 1：3D 奶龙立绘 + 6 张手绘主题地图（优先拉取，让加载动画立即可见 3D 奶龙）
+    if (READY_UI.nailong_hero) enqueue(ui, 'nailong_hero', 'assets/ui/nailong_hero.png', 'scene', true);
+    if (READY_MAPS.day) enqueue(maps, 'day', 'assets/maps/day.jpg', 'scene', true);
     for (i = 0; i < mapKeys.length; i++) {
       k = mapKeys[i];
-      if (READY_MAPS[k] && k !== 'day') enqueueBg(maps, k, 'assets/maps/' + k + '.jpg');
+      if (READY_MAPS[k] && k !== 'day') enqueue(maps, k, 'assets/maps/' + k + '.jpg', 'scene', true);
     }
+
+    // 阶段 2：50 株高清奶龙植物
     for (i = 0; i < plantKeys.length; i++) {
       k = plantKeys[i];
-      if (READY_PLANTS[k]) enqueueBg(plants, k, 'assets/plants/' + k + '.png');
+      if (READY_PLANTS[k]) enqueue(plants, k, 'assets/plants/' + k + '.png', 'plant', false);
     }
+
+    // 阶段 3：33 种卡通僵尸 + BOSS（优先 catapult 投篮僵尸）
+    if (READY_ZOMBIES.catapult) enqueue(zombies, 'catapult', 'assets/zombies/catapult.png', 'zombie', true);
     for (i = 0; i < zombieKeys.length; i++) {
       k = zombieKeys[i];
-      if (READY_ZOMBIES[k] && k !== 'catapult') enqueueBg(zombies, k, 'assets/zombies/' + k + '.png');
+      if (READY_ZOMBIES[k] && k !== 'catapult') enqueue(zombies, k, 'assets/zombies/' + k + '.png', 'zombie', false);
     }
-    if (READY_ZOMBIES.boss) enqueueBg(zombies, 'boss', 'assets/zombies/boss.png');
+    if (READY_ZOMBIES.boss) enqueue(zombies, 'boss', 'assets/zombies/boss.png', 'zombie', false);
 
-    // 3. Tier 2（196 件藏品：低优先级排在最后，且打开图鉴/商店时 getRelic 会即刻插队加载）
+    // 阶段 4：196 件高清肉鸽藏品
     if (relicKeys && relicKeys.length) {
       for (i = 0; i < relicKeys.length; i++) {
         k = relicKeys[i];
-        enqueueBg(relics, k, 'assets/relics/' + k + '.png');
+        enqueue(relics, k, 'assets/relics/' + k + '.png', 'relic', false);
       }
     }
 
-    if (heroRemaining <= 0) startBgQueue();
+    pumpQueue();
   }
 
   function getPlant(key) {
     if (!key || !READY_PLANTS[key]) return null;
     var e = plants[key];
-    if (!e) e = loadImg(plants, key, 'assets/plants/' + key + '.png', true);
+    if (!e) {
+      totalPlanned++;
+      stageCounts.plant.total++;
+      e = loadImg(plants, key, 'assets/plants/' + key + '.png', 'plant', true);
+    }
     return (e && e.ok) ? e.img : null;
   }
   function getZombie(key) {
     if (!key || !READY_ZOMBIES[key]) return null;
     var e = zombies[key];
-    if (!e) e = loadImg(zombies, key, 'assets/zombies/' + key + '.png', true);
+    if (!e) {
+      totalPlanned++;
+      stageCounts.zombie.total++;
+      e = loadImg(zombies, key, 'assets/zombies/' + key + '.png', 'zombie', true);
+    }
     return (e && e.ok) ? e.img : null;
   }
   function getRelic(key) {
     if (!key) return null;
     var e = relics[key];
-    if (!e) e = loadImg(relics, key, 'assets/relics/' + key + '.png', true);
+    if (!e) {
+      totalPlanned++;
+      stageCounts.relic.total++;
+      e = loadImg(relics, key, 'assets/relics/' + key + '.png', 'relic', true);
+    }
     return (e && e.ok) ? e.img : null;
   }
   function getMap(key) {
     if (!key || !READY_MAPS[key]) return null;
     var e = maps[key];
-    if (!e) e = loadImg(maps, key, 'assets/maps/' + key + '.jpg', true);
+    if (!e) {
+      totalPlanned++;
+      stageCounts.scene.total++;
+      e = loadImg(maps, key, 'assets/maps/' + key + '.jpg', 'scene', true);
+    }
     return (e && e.ok) ? e.img : null;
   }
   function getUI(key) {
     if (!key || !READY_UI[key]) return null;
     var e = ui[key];
-    if (!e) e = loadImg(ui, key, 'assets/ui/' + key + '.png', true);
+    if (!e) {
+      totalPlanned++;
+      stageCounts.scene.total++;
+      e = loadImg(ui, key, 'assets/ui/' + key + '.png', 'scene', true);
+    }
     return (e && e.ok) ? e.img : null;
+  }
+
+  function isReady() {
+    return totalPlanned === 0 || doneCount >= totalPlanned;
   }
   function heroReady() {
     return !!(getMap('day') && getUI('nailong_hero') && getZombie('catapult'));
   }
   function progress() {
-    var total = totalCount + bgQueue.length;
-    return total > 0 ? loadedCount / total : 1;
+    return totalPlanned > 0 ? Math.min(1, doneCount / totalPlanned) : 1;
+  }
+  function getStats() {
+    var stageLabel = '准备就绪！';
+    if (!isReady()) {
+      if (stageCounts.scene.done < stageCounts.scene.total) stageLabel = '正在绘制手绘庭院场景…';
+      else if (stageCounts.plant.done < stageCounts.plant.total) stageLabel = '正在集结 50 株奶龙植物…';
+      else if (stageCounts.zombie.done < stageCounts.zombie.total) stageLabel = '正在巡检 33 种僵尸与 BOSS…';
+      else stageLabel = '正在擦亮 196 件肉鸽藏品…';
+    }
+    return {
+      done: doneCount,
+      ok: okCount,
+      err: errCount,
+      total: totalPlanned,
+      pct: progress(),
+      stageLabel: stageLabel
+    };
   }
 
   global.NLSprites = {
@@ -213,7 +249,9 @@
     getRelic: getRelic,
     getMap: getMap,
     getUI: getUI,
+    isReady: isReady,
     heroReady: heroReady,
-    progress: progress
+    progress: progress,
+    getStats: getStats
   };
 })(window);

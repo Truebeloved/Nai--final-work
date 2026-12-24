@@ -48,9 +48,9 @@
 <body>
 <div id="wrap"><canvas id="game"></canvas></div>
 <div id="rotate-tip">↻ 横屏游玩体验更佳</div>
-<script src="js/sprites.js?v=2"></script>
-<script src="js/art-plants.js?v=2"></script>
-<script src="js/art-zombies.js?v=2"></script>
+<script src="js/sprites.js?v=3"></script>
+<script src="js/art-plants.js?v=3"></script>
+<script src="js/art-zombies.js?v=3"></script>
 <script>
 (function () {
 'use strict';
@@ -94,27 +94,19 @@ var BTN_RESUME = { x: W / 2 - 120, y: 380, w: 240, h: 62 };
 var FONT_TITLE = '"ZCOOL KuaiLe","YouYuan","幼圆","PingFang SC","Microsoft YaHei",sans-serif';
 var FONT = '"HarmonyOS Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
 
-/* ---- 通用 196 件藏品高清手绘图标渲染（零重名错配，自动回退） ---- */
+/* ---- 通用 196 件藏品高清手绘图标渲染（纯高清贴图，零旧版 Emoji 回退） ---- */
 function drawRelicIcon(id, cx, cy, sz, fallbackEmoji, glowCol) {
   var img = window.NLSprites && window.NLSprites.getRelic(id);
-  if (img) {
-    ctx.save();
-    if (glowCol) {
-      var rg = ctx.createRadialGradient(cx, cy, sz * 0.1, cx, cy, sz * 0.62);
-      rg.addColorStop(0, glowCol);
-      rg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rg;
-      ctx.beginPath(); ctx.arc(cx, cy, sz * 0.62, 0, TAU); ctx.fill();
-    }
-    ctx.drawImage(img, cx - sz / 2, cy - sz / 2, sz, sz);
-    ctx.restore();
-    return;
-  }
+  if (!img) return;
   ctx.save();
-  ctx.font = Math.round(sz * 0.7) + 'px ' + FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(fallbackEmoji || '❔', cx, cy + 2);
+  if (glowCol) {
+    var rg = ctx.createRadialGradient(cx, cy, sz * 0.1, cx, cy, sz * 0.62);
+    rg.addColorStop(0, glowCol);
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(cx, cy, sz * 0.62, 0, TAU); ctx.fill();
+  }
+  ctx.drawImage(img, cx - sz / 2, cy - sz / 2, sz, sz);
   ctx.restore();
 }
 
@@ -3689,9 +3681,10 @@ function shovelAt(col, row) {
 }
 
 /* ============================== 僵尸伤害 ============================== */
-function damageZombie(z, dmg, slow) {
+function damageZombie(z, dmg, slow, opts) {
   if (z.dying) return;
   var rc = state.rc || {};
+  var bypassDoor = !!(opts && opts.bypassDoor);
   dmg *= (rc.dmgMul || 1);
   if (z.isBoss && rc.bossDmgMul) dmg *= rc.bossDmgMul;
   if (z.big && rc.bigDmgMul) dmg *= rc.bigDmgMul;
@@ -3717,7 +3710,9 @@ function damageZombie(z, dmg, slow) {
   } else if (slow) {
     z.slowT = 3 * (rc.slowMul || 1);
   }
-  if (z.cls && z.armor > 0) {
+  // 大喷菇/忧奶菇/投手/地刺可穿透铁门与梯子正面护盾，直接命中僵尸本体（头盔/路障/铁桶仍正常减伤）
+  var ignoreShield = bypassDoor && (z.armorType === 'door' || z.armorType === 'ladder');
+  if (z.cls && z.armor > 0 && !ignoreShield) {
     if (dmg >= z.armor) {
       // 过量伤害穿透护甲打到本体（爆炸/高伤不再只打掉防具）
       var overflow = dmg - z.armor;
@@ -4490,14 +4485,14 @@ function updateProjectiles(dt) {
           var z = st.zombies[j];
           if (z.dying || z.charmed) continue;
           if (z.row === hrow && Math.abs(z.x - pr.targetX) < radius + (pr.cls ? 26 : 0)) {
-            damageZombie(z, pr.dmg, !!pr.slow);
+            damageZombie(z, pr.dmg, !!pr.slow, { bypassDoor: true });
             if (pr.butter && Math.random() < pr.butter) {
               z.stun = Math.max(z.stun || 0, 4);
               addFloat(z.x, cellY(z.row) - 50, '黄油定身！', '#FFE066');
             }
           } else if (pr.cls) {
-            if (splash > 0 && Math.abs(z.row - hrow) <= 1 && Math.abs(z.x - pr.targetX) < (pr.cob ? 150 : 110)) damageZombie(z, splash, !!pr.slow);
-          } else if (Math.abs(z.row - pr.row) === 1 && Math.abs(z.x - pr.targetX) < 70) damageZombie(z, pr.dmg * 0.5, false);
+            if (splash > 0 && Math.abs(z.row - hrow) <= 1 && Math.abs(z.x - pr.targetX) < (pr.cob ? 150 : 110)) damageZombie(z, splash, !!pr.slow, { bypassDoor: true });
+          } else if (Math.abs(z.row - pr.row) === 1 && Math.abs(z.x - pr.targetX) < 70) damageZombie(z, pr.dmg * 0.5, false, { bypassDoor: true });
         }
         spawnParticles(pr.targetX, endY, 18, '#FFE066', 170, 300);
         state.shake = Math.min(8, state.shake + 4);
@@ -4705,6 +4700,23 @@ function update(dt) {
   if (!state) return;
   updateAchToast(dt);
   state.menuT += dt;
+  if (state.status === 'loading') {
+    state.loadT = (state.loadT || 0) + dt;
+    var stL = (window.NLSprites && window.NLSprites.getStats) ? window.NLSprites.getStats() : { pct: 1 };
+    var targetPct = stL.pct;
+    state.loadVisualPct = state.loadVisualPct || 0;
+    state.loadVisualPct += (targetPct - state.loadVisualPct) * Math.min(1, dt * 8);
+    if (window.NLSprites && window.NLSprites.isReady()) {
+      state.loadVisualPct = Math.min(1, state.loadVisualPct + dt * 2.2);
+      state.loadDoneT = (state.loadDoneT || 0) + dt;
+      if (state.loadVisualPct >= 0.995 && state.loadDoneT >= 0.35) {
+        state.loadVisualPct = 1;
+        state.status = 'menu';
+        state.hover = null;
+      }
+    }
+    return;
+  }
   if (state.status === 'playing') {
     state.time += dt;
     state.animT += dt;
@@ -5002,70 +5014,33 @@ function drawVaseHud() {
 function drawZombie(z, t) { NLZombieArt.drawZombie(z, t); }
 function drawZombieHead(t) { NLZombieArt.drawZombieHead(t); }
 
-/* ---- 背景（高清插画草坪 + 精准棋盘格光晕对齐 + 动态日光微尘） ---- */
+/* ---- 背景（纯高清手绘插画草坪 + 精准棋盘格光晕对齐 + 动态日光微尘） ---- */
 function drawLawnBackground() {
-  var mapImg = window.NLSprites && window.NLSprites.getMap('day');
-  if (mapImg) {
-    ctx.drawImage(mapImg, 0, 0, W, H);
-    // 柔和棋盘格对齐微光（让 9x5 战斗格在手绘大场景上清晰对齐又不破坏插画质感）
-    for (var r = 0; r < ROWS; r++) {
-      for (var c = 0; c < COLS; c++) {
-        var gx = GRID_X + c * CELL_W;
-        var gy = GRID_Y + r * CELL_H;
-        ctx.fillStyle = ((r + c) % 2 === 0) ? 'rgba(255,255,220,0.055)' : 'rgba(20,58,12,0.065)';
-        ctx.fillRect(gx, gy, CELL_W, CELL_H);
-      }
-    }
-    ctx.strokeStyle = 'rgba(255,250,210,0.09)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(GRID_X + 0.5, GRID_Y + 0.5, GRID_W - 1, GRID_H - 1);
-    // 漂浮日光花尘
-    var mt = (state && (state.status === 'menu' ? state.menuT : state.animT)) || 0;
-    for (var di = 0; di < 12; di++) {
-      var dx = ((di * 97 + mt * (8 + (di % 3) * 4)) % (W + 40)) - 20;
-      var dy = GRID_Y + ((di * 71) % Math.max(100, GRID_H - 30)) + Math.sin(mt * 1.6 + di) * 10;
-      ctx.fillStyle = 'rgba(255,250,190,' + (0.14 + 0.1 * Math.sin(mt * 2.1 + di)).toFixed(2) + ')';
-      ctx.beginPath(); ctx.arc(dx, dy, 1.8 + (di % 3) * 0.7, 0, TAU); ctx.fill();
-    }
-    return;
-  }
-
-  ctx.fillStyle = '#2F4A24';
+  ctx.fillStyle = '#142612';
   ctx.fillRect(0, 0, W, H);
-
-  for (var r2 = 0; r2 < ROWS; r2++) {
-    for (var c2 = 0; c2 < COLS; c2++) {
-      var x = GRID_X + c2 * CELL_W;
-      var y = GRID_Y + r2 * CELL_H;
-      ctx.fillStyle = ((r2 + c2) % 2 === 0) ? '#5DA53D' : '#6DBA4B';
-      roundRect(ctx, x + 1, y + 1, CELL_W - 2, CELL_H - 2, 8);
-      ctx.fill();
+  var mapImg = window.NLSprites && window.NLSprites.getMap('day');
+  if (!mapImg) return;
+  ctx.drawImage(mapImg, 0, 0, W, H);
+  // 柔和棋盘格对齐微光（让 9x5 战斗格在手绘大场景上清晰对齐又不破坏插画质感）
+  for (var r = 0; r < ROWS; r++) {
+    for (var c = 0; c < COLS; c++) {
+      var gx = GRID_X + c * CELL_W;
+      var gy = GRID_Y + r * CELL_H;
+      ctx.fillStyle = ((r + c) % 2 === 0) ? 'rgba(255,255,220,0.055)' : 'rgba(20,58,12,0.065)';
+      ctx.fillRect(gx, gy, CELL_W, CELL_H);
     }
   }
-
-  ctx.strokeStyle = 'rgba(40,90,30,0.4)';
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  for (var i = 0; i < GRASS.length; i++) {
-    var g = GRASS[i];
-    ctx.beginPath();
-    ctx.moveTo(g.x, g.y);
-    ctx.lineTo(g.x - 3, g.y - g.s);
-    ctx.moveTo(g.x, g.y);
-    ctx.lineTo(g.x + 3, g.y - g.s * 0.8);
-    ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,250,210,0.09)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(GRID_X + 0.5, GRID_Y + 0.5, GRID_W - 1, GRID_H - 1);
+  // 漂浮日光花尘
+  var mt = (state && (state.status === 'menu' ? state.menuT : state.animT)) || 0;
+  for (var di = 0; di < 12; di++) {
+    var dx = ((di * 97 + mt * (8 + (di % 3) * 4)) % (W + 40)) - 20;
+    var dy = GRID_Y + ((di * 71) % Math.max(100, GRID_H - 30)) + Math.sin(mt * 1.6 + di) * 10;
+    ctx.fillStyle = 'rgba(255,250,190,' + (0.14 + 0.1 * Math.sin(mt * 2.1 + di)).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(dx, dy, 1.8 + (di % 3) * 0.7, 0, TAU); ctx.fill();
   }
-
-  var lg = ctx.createLinearGradient(0, GRID_Y, 0, GRID_B);
-  lg.addColorStop(0, '#8A6A42');
-  lg.addColorStop(1, '#6B5030');
-  ctx.fillStyle = lg;
-  ctx.fillRect(0, GRID_Y, GRID_X, GRID_H);
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.fillRect(GRID_X - 3, GRID_Y, 3, GRID_H);
-
-  ctx.fillStyle = '#3F6B2C';
-  ctx.fillRect(GRID_R, GRID_Y, W - GRID_R, GRID_H);
 }
 
 /* ---- 肉鸽：除草机空槽位 ---- */
@@ -7810,6 +7785,185 @@ function drawRogueConfirm() {
   modalBtn(BTN_SAVE_CANCEL, '取消', 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0.22)', 'rgba(200,220,235,0.55)', '#DFF3FF', '#FFFFFF');
 }
 
+var BTN_LOAD_SKIP = { x: W / 2 - 96, y: 554, w: 192, h: 38 };
+
+function drawLoadingScreen(t) {
+  var bg = ctx.createRadialGradient(W / 2, 240, 40, W / 2, H / 2, 680);
+  bg.addColorStop(0, '#224520');
+  bg.addColorStop(0.55, '#132B15');
+  bg.addColorStop(1, '#09140B');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 柔和旋转金色日光射线
+  ctx.save();
+  ctx.translate(W / 2, 275);
+  ctx.rotate(t * 0.14);
+  for (var ri = 0; ri < 12; ri++) {
+    ctx.rotate(TAU / 12);
+    var rg = ctx.createLinearGradient(0, 0, 0, -420);
+    rg.addColorStop(0, 'rgba(255,232,120,0.09)');
+    rg.addColorStop(1, 'rgba(255,232,120,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-28, -420);
+    ctx.lineTo(28, -420);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 漂浮金色花粉微粒
+  for (var pi = 0; pi < 24; pi++) {
+    var px = ((pi * 83 + t * (14 + (pi % 4) * 5)) % (W + 40)) - 20;
+    var py = 30 + ((pi * 97) % 560) + Math.sin(t * 1.8 + pi) * 14;
+    var pa = 0.14 + 0.14 * Math.sin(t * 2.5 + pi * 1.3);
+    ctx.fillStyle = 'rgba(255,244,170,' + pa.toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(px, py, 2 + (pi % 3) * 0.9, 0, TAU); ctx.fill();
+  }
+
+  // 顶部立体卡通主标题
+  ctx.save();
+  var titleBob = Math.sin(t * 2.2) * 3;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 64px ' + FONT_TITLE;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#3C1C04';
+  ctx.strokeText('奶龙大战僵尸', W / 2, 108 + titleBob);
+  var tg = ctx.createLinearGradient(0, 74, 0, 142);
+  tg.addColorStop(0, '#FFF8BE');
+  tg.addColorStop(0.5, '#FFD64A');
+  tg.addColorStop(1, '#F58C18');
+  ctx.fillStyle = tg;
+  ctx.fillText('奶龙大战僵尸', W / 2, 108 + titleBob);
+  ctx.restore();
+
+  // 中央圆形光环舞台（3D 奶龙就绪即弹入，未就绪时优雅旋转日轮）
+  ctx.save();
+  ctx.translate(W / 2, 276);
+  var halo = ctx.createRadialGradient(0, 0, 16, 0, 0, 118);
+  halo.addColorStop(0, 'rgba(255,232,120,0.42)');
+  halo.addColorStop(0.6, 'rgba(255,196,60,0.14)');
+  halo.addColorStop(1, 'rgba(255,180,40,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(0, 0, 118, 0, TAU); ctx.fill();
+
+  // 旋转虚线金环
+  ctx.save();
+  ctx.rotate(t * 1.2);
+  ctx.strokeStyle = 'rgba(255,226,115,0.72)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([18, 12]);
+  ctx.beginPath(); ctx.arc(0, 0, 82, 0, TAU); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 内圆底盘
+  ctx.beginPath(); ctx.arc(0, 0, 72, 0, TAU);
+  var md = ctx.createRadialGradient(0, -18, 6, 0, 0, 74);
+  md.addColorStop(0, '#325B28');
+  md.addColorStop(1, '#183316');
+  ctx.fillStyle = md;
+  ctx.fill();
+  ctx.strokeStyle = '#FFE066';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  var heroImg = window.NLSprites && window.NLSprites.getUI('nailong_hero');
+  if (heroImg) {
+    var bounce = Math.abs(Math.sin(t * 4.2)) * 8;
+    var sx = 1 + Math.sin(t * 4.2) * 0.04;
+    var sy = 1 - Math.sin(t * 4.2) * 0.04;
+    ctx.save();
+    ctx.translate(0, 6 - bounce);
+    ctx.scale(sx, sy);
+    ctx.drawImage(heroImg, -58, -62, 116, 116);
+    ctx.restore();
+  } else {
+    for (var oi = 0; oi < 3; oi++) {
+      var oa = t * 3.8 + oi * (TAU / 3);
+      var or = 24;
+      ctx.fillStyle = '#FFE26A';
+      ctx.beginPath();
+      ctx.arc(Math.cos(oa) * or, Math.sin(oa) * or, 7 + Math.sin(t * 6 + oi) * 1.5, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // 进度条面板
+  var st = (window.NLSprites && window.NLSprites.getStats) ? window.NLSprites.getStats() : { done: 1, total: 1, pct: 1, stageLabel: '准备就绪！' };
+  var pct = clamp(state.loadVisualPct || 0, 0, 1);
+  var pctInt = Math.round(pct * 100);
+
+  var bx = W / 2 - 280, by = 426, bw = 560, bh = 28;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  roundRect(ctx, bx, by + 4, bw, bh, 14);
+  ctx.fill();
+
+  roundRect(ctx, bx, by, bw, bh, 14);
+  ctx.fillStyle = '#1E140B';
+  ctx.fill();
+
+  var fw = Math.max(bh, bw * pct);
+  if (pct > 0.005) {
+    ctx.save();
+    roundRect(ctx, bx + 3, by + 3, Math.min(bw - 6, fw - 6), bh - 6, 11);
+    ctx.clip();
+    var fg = ctx.createLinearGradient(bx, by, bx, by + bh);
+    fg.addColorStop(0, '#FFF28A');
+    fg.addColorStop(0.45, '#FFC630');
+    fg.addColorStop(1, '#E67A12');
+    ctx.fillStyle = fg;
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = 'rgba(255,255,255,0.34)';
+    ctx.fillRect(bx, by + 3, bw, 8);
+    var sweepX = bx - 80 + ((t * 260) % (bw + 160));
+    ctx.fillStyle = 'rgba(255,255,255,0.36)';
+    ctx.beginPath();
+    ctx.moveTo(sweepX, by);
+    ctx.lineTo(sweepX + 34, by);
+    ctx.lineTo(sweepX + 12, by + bh);
+    ctx.lineTo(sweepX - 22, by + bh);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  roundRect(ctx, bx, by, bw, bh, 14);
+  ctx.strokeStyle = '#F5C44E';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 20px ' + FONT_TITLE;
+  ctx.fillStyle = '#FFF3B8';
+  ctx.fillText(pctInt + '%', W / 2, by - 22);
+
+  ctx.font = 'bold 15px ' + FONT;
+  ctx.fillStyle = 'rgba(246,238,210,0.92)';
+  var stageTxt = (pctInt >= 100) ? '资源就绪，欢迎进入奶龙庭院！' : (st.stageLabel + '  (' + st.done + ' / ' + st.total + ')');
+  ctx.fillText(stageTxt, W / 2, by + bh + 28);
+
+  // 若极端弱网卡住超过 12 秒，提供安全跳过按钮避免永久阻塞
+  if ((state.loadT || 0) >= 12 && !(window.NLSprites && window.NLSprites.isReady())) {
+    var skHov = state.hover && inRect(state.hover.x, state.hover.y, BTN_LOAD_SKIP);
+    roundRect(ctx, BTN_LOAD_SKIP.x, BTN_LOAD_SKIP.y, BTN_LOAD_SKIP.w, BTN_LOAD_SKIP.h, 19);
+    ctx.fillStyle = skHov ? 'rgba(255,214,96,0.92)' : 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.strokeStyle = skHov ? '#FFF5C4' : 'rgba(255,226,130,0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.font = 'bold 14px ' + FONT;
+    ctx.fillStyle = skHov ? '#3A1E04' : '#FFE9A8';
+    ctx.fillText('先直接进入主页', BTN_LOAD_SKIP.x + BTN_LOAD_SKIP.w / 2, BTN_LOAD_SKIP.y + BTN_LOAD_SKIP.h / 2 + 1);
+  }
+}
+
 function drawMenu(t) {
   drawBackground();
 
@@ -7983,23 +8137,6 @@ function drawMenu(t) {
   }
   drawCornerPill(BTN_META, '局外加成  Lv.' + metaTotalLv(), '#4A346E', '#2A1B46', '#FFE88A', '#F0B62E', 'rgba(255,224,122,0.68)', '#FFE68A', '#3A1E04');
   drawCornerPill(BTN_CODEX, '图鉴', '#244A74', '#162C4A', '#A8E8FF', '#58B8F0', 'rgba(136,218,255,0.68)', '#D2F2FF', '#0C243C');
-
-  // 弱网首次打开时的轻量资源加载提示（首屏 3 张核心图就绪后即刻消失）
-  if (window.NLSprites && typeof window.NLSprites.heroReady === 'function' && !window.NLSprites.heroReady()) {
-    ctx.save();
-    roundRect(ctx, W / 2 - 118, 566, 236, 30, 15);
-    ctx.fillStyle = 'rgba(12,24,10,0.72)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,230,130,0.45)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.font = 'bold 13px ' + FONT;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#FFE9A8';
-    ctx.fillText('高清美术资源加载中…', W / 2, 581);
-    ctx.restore();
-  }
 }
 
 function drawPauseOverlay() {
@@ -8090,10 +8227,14 @@ function drawEndOverlay(isWin) {
 
 /* ---- 总渲染 ---- */
 function render() {
-  var t = state.status === 'menu' ? state.menuT : state.animT;
+  var t = (state.status === 'menu' || state.status === 'loading') ? state.menuT : state.animT;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
+  if (state.status === 'loading') {
+    drawLoadingScreen(t);
+    return;
+  }
   if (state.status === 'menu') {
     drawMenu(t);
     return;
@@ -8294,6 +8435,13 @@ function render() {
 function handleDown(x, y) {
   initAudio();
 
+  if (state.status === 'loading') {
+    if ((state.loadT || 0) >= 12 && inRect(x, y, BTN_LOAD_SKIP)) {
+      state.status = 'menu';
+      state.hover = null;
+    }
+    return;
+  }
   if (state.status === 'menu') {
     if (inRect(x, y, BTN_START)) openClassicSetup('adventure');
     else if (inRect(x, y, BTN_BOSS)) openClassicSetup('boss');
@@ -8617,14 +8765,14 @@ var PVZ_PLANTS = {
   puffshroom:  { name: '小奶菇',     cost: 0,   hp: 300, cd: 7.5, cls: true, kind: 'shooter', dmg: 20, rate: 1.4, range: 3.2, mushroom: true, desc: '免费！短距离喷射，白天睡觉' },
   scaredyshroom: { name: '胆小奶',   cost: 25,  hp: 300, cd: 7.5, cls: true, kind: 'shooter', dmg: 20, rate: 1.5, range: 99, mushroom: true, hide: true, desc: '远距离射手，僵尸靠近会缩头，白天睡觉' },
   seashroom:   { name: '海奶菇',     cost: 0,   hp: 300, cd: 7.5, cls: true, kind: 'shooter', dmg: 20, rate: 1.4, range: 3.2, mushroom: true, aquatic: true, desc: '水路免费射手，白天睡觉' },
-  fumeshroom:  { name: '大奶菇',     cost: 75,  hp: 300, cd: 7.5, cls: true, kind: 'fume', dmg: 20, rate: 1.5, range: 4, mushroom: true, desc: '喷出孢子，穿透整行前方所有僵尸' },
-  gloomshroom: { name: '忧奶菇',     cost: 150, hp: 300, cd: 7.5, cls: true, kind: 'fume', dmg: 20, rate: 1.8, gloom: true, mushroom: true, desc: '攻击周围 3×3 范围内的所有僵尸；白天睡觉' },
+  fumeshroom:  { name: '大奶菇',     cost: 75,  hp: 300, cd: 7.5, cls: true, kind: 'fume', dmg: 20, rate: 1.5, range: 4, mushroom: true, desc: '喷出孢子，穿透铁门与整行前方所有僵尸' },
+  gloomshroom: { name: '忧奶菇',     cost: 150, hp: 300, cd: 7.5, cls: true, kind: 'fume', dmg: 20, rate: 1.8, gloom: true, mushroom: true, desc: '穿透铁门攻击周围 3×3 范围内所有僵尸；白天睡觉' },
 
   /* ---- 投手 ---- */
-  cabbagepult: { name: '卷心奶投手', cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'lobber', dmg: 40, rate: 2.9, style: 'cabbage', desc: '抛物线投掷卷心菜，伤害 40' },
-  kernelpult:  { name: '玉奶投手',   cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'lobber', dmg: 20, rate: 2.6, style: 'kernel', butter: 0.25, desc: '投玉米粒，25% 概率投出黄油定住僵尸' },
-  melonpult:   { name: '奶瓜投手',   cost: 300, hp: 300, cd: 7.5, cls: true, kind: 'lobber', dmg: 80, rate: 2.9, style: 'melon', splash: 80, desc: '投掷西瓜，范围溅射伤害' },
-  wintermelon: { name: '冰奶瓜投手', cost: 500, hp: 300, cd: 7.5, cls: true, kind: 'lobber', dmg: 80, rate: 2.9, style: 'wintermelon', splash: 80, slow: true, desc: '冰西瓜：范围伤害并减速' },
+  cabbagepult: { name: '卷心奶投手', cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'lobber', dmg: 40, rate: 2.9, style: 'cabbage', desc: '抛物线越过铁门投掷卷心菜，伤害 40' },
+  kernelpult:  { name: '玉奶投手',   cost: 100, hp: 300, cd: 7.5, cls: true, kind: 'lobber', dmg: 20, rate: 2.6, style: 'kernel', butter: 0.25, desc: '越过铁门投玉米粒，25% 概率黄油定身' },
+  melonpult:   { name: '奶瓜投手',   cost: 300, hp: 300, cd: 7.5, cls: true, kind: 'lobber', dmg: 80, rate: 2.9, style: 'melon', splash: 80, desc: '越过铁门投掷西瓜，范围溅射伤害' },
+  wintermelon: { name: '冰奶瓜投手', cost: 500, hp: 300, cd: 7.5, cls: true, kind: 'lobber', dmg: 80, rate: 2.9, style: 'wintermelon', splash: 80, slow: true, desc: '冰西瓜：越过铁门范围伤害并减速' },
   cobcannon:   { name: '玉奶加农炮', cost: 500, hp: 300, cd: 50,  cls: true, kind: 'lobber', dmg: 1800, rate: 32, style: 'cob', splash: 120, cob: true, radius: 70, desc: '自动锁定僵尸最密集处，造成毁灭性爆炸' },
 
   /* ---- 阳光 ---- */
@@ -9316,20 +9464,26 @@ function classicUpdatePlant(p, def, dt, st) {
         for (var gz = 0; gz < st.zombies.length; gz++) {
           var zg = st.zombies[gz];
           if (zg.dying || zg.charmed || zg.digging) continue;
-          if (Math.abs(zg.row - p.row) <= 1 && Math.abs(zg.x - p.x) <= CELL_W * 1.55) { damageZombie(zg, def.dmg, false); hitAny = true; }
+          if (Math.abs(zg.row - p.row) <= 1 && Math.abs(zg.x - p.x) <= CELL_W * 1.55) { damageZombie(zg, def.dmg, false, { bypassDoor: true }); hitAny = true; }
         }
       } else {
         var rg = def.range * CELL_W;
         for (var fz = 0; fz < st.zombies.length; fz++) {
           var zf = st.zombies[fz];
           if (zf.dying || zf.charmed || zf.digging) continue;
-          if (zf.row === p.row && zf.x >= p.x - 10 && zf.x <= p.x + rg) { damageZombie(zf, def.dmg, false); hitAny = true; }
+          if (zf.row === p.row && zf.x >= p.x - 10 && zf.x <= p.x + rg) { damageZombie(zf, def.dmg, false, { bypassDoor: true }); hitAny = true; }
         }
       }
       if (hitAny) {
         p.timer = (def.rate || 1.5) * ((st.rc && st.rc.fireRateMul) || 1);
         p.recoil = 0.2;
-        spawnParticles(p.x + 40, p.y - 8, 8, '#C77BE0', 90, 120);
+        if (def.gloom) {
+          spawnParticles(p.x, p.y - 8, 14, '#B56AE0', 140, 120);
+        } else {
+          for (var fp = 0; fp < 4; fp++) {
+            spawnParticles(p.x + 42 + fp * 72, p.y - 10, 3, '#C77BE0', 75, 40);
+          }
+        }
         sfx('hit');
       }
     }
@@ -9421,7 +9575,7 @@ function classicUpdatePlant(p, def, dt, st) {
       for (var pz = 0; pz < st.zombies.length; pz++) {
         var zp = st.zombies[pz];
         if (zp.dying || zp.charmed || zp.digging || zp.flying) continue;
-        if (zp.row === p.row && Math.abs(zp.x - p.x) < CELL_W / 2 + 8) damageZombie(zp, def.dps * 0.5, false);
+        if (zp.row === p.row && Math.abs(zp.x - p.x) < CELL_W / 2 + 8) damageZombie(zp, def.dps * 0.5, false, { bypassDoor: true });
       }
     }
   } else if (kind === 'magnet') {
@@ -9663,6 +9817,8 @@ function drawClassicBackground() {
   var t = state.animT || state.time || 0;
   var mapImg = window.NLSprites && window.NLSprites.getMap(M.key);
 
+  ctx.fillStyle = night ? '#0E1912' : '#142612';
+  ctx.fillRect(0, 0, W, H);
   if (mapImg) {
     ctx.drawImage(mapImg, 0, 0, W, H);
     // 精准棋盘格光晕对齐 + 水路动态波光
@@ -9718,35 +9874,6 @@ function drawClassicBackground() {
         ctx.beginPath(); ctx.arc(mx2, my2, 1.8 + (mi2 % 3) * 0.6, 0, TAU); ctx.fill();
       }
     }
-  } else {
-    ctx.fillStyle = night ? '#142018' : '#2F4A24';
-    ctx.fillRect(0, 0, W, H);
-    for (var r3 = 0; r3 < ROWS; r3++) {
-      for (var c3 = 0; c3 < COLS; c3++) {
-        var x = GRID_X + c3 * CELL_W;
-        var y = GRID_Y + r3 * CELL_H;
-        if (M.water.indexOf(r3) >= 0) {
-          var wg = ctx.createLinearGradient(0, y, 0, y + CELL_H);
-          wg.addColorStop(0, night ? '#1E4A6A' : '#3E9AD0');
-          wg.addColorStop(1, night ? '#163A58' : '#2E7EB8');
-          ctx.fillStyle = wg;
-          ctx.fillRect(x + 1, y + 1, CELL_W - 2, CELL_H - 2);
-        } else if (M.roof) {
-          ctx.fillStyle = ((r3 + c3) % 2 === 0) ? '#A8623A' : '#9A5630';
-          roundRect(ctx, x + 1, y + 1, CELL_W - 2, CELL_H - 2, 6); ctx.fill();
-        } else {
-          ctx.fillStyle = ((r3 + c3) % 2 === 0) ? (night ? '#2E5A3A' : '#5DA53D') : (night ? '#33643F' : '#6DBA4B');
-          roundRect(ctx, x + 1, y + 1, CELL_W - 2, CELL_H - 2, 6); ctx.fill();
-        }
-      }
-    }
-    var lg = ctx.createLinearGradient(0, GRID_Y, 0, GRID_B);
-    lg.addColorStop(0, night ? '#4A3A2A' : '#8A6A42');
-    lg.addColorStop(1, night ? '#33261A' : '#6B5030');
-    ctx.fillStyle = lg;
-    ctx.fillRect(0, GRID_Y, GRID_X, GRID_H);
-    ctx.fillStyle = M.roof ? (night ? '#1A1210' : '#3A2418') : (night ? '#16281C' : '#3F6B2C');
-    ctx.fillRect(GRID_R, GRID_Y, W - GRID_R, GRID_H);
   }
 
   if (M.fog) {
@@ -9852,14 +9979,8 @@ function drawClassicSetup() {
     if (thumb) {
       ctx.drawImage(thumb, pv.x, pv.y, pv.w, pv.h);
     } else {
-      ctx.fillStyle = M.roof ? '#A8623A' : (M.night ? '#2E5A3A' : '#5DA53D');
+      ctx.fillStyle = '#182A16';
       ctx.fillRect(pv.x, pv.y, pv.w, pv.h);
-      for (var wr = 0; wr < M.water.length; wr++) {
-        ctx.fillStyle = M.night ? '#1E4A6A' : '#3E9AD0';
-        var wy = pv.y + pv.h * M.water[wr] / M.rows;
-        ctx.fillRect(pv.x + 1, wy, pv.w - 2, pv.h / M.rows - 1);
-      }
-      if (M.fog) { ctx.fillStyle = 'rgba(220,232,240,0.55)'; ctx.fillRect(pv.x + pv.w * 0.45, pv.y, pv.w * 0.55, pv.h); }
     }
     ctx.restore();
     roundRect(ctx, pv.x, pv.y, pv.w, pv.h, 6);
@@ -10032,7 +10153,10 @@ checkAchievements();
 if (achQueue.length) achQueue.length = 0;
 achToast.id = null;
 newGame();
-state.status = 'menu';
+state.status = 'loading';
+state.loadT = 0;
+state.loadDoneT = 0;
+state.loadVisualPct = 0;
 
 /* ============================== 主循环 ============================== */
 var lastT = 0;
