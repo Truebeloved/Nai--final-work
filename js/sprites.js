@@ -1,13 +1,10 @@
 /* ============================================================
- *  奶龙大战僵尸 — 两阶段流式预加载 + 动态抢占调度引擎 (js/sprites.js)
- *  全量 287 张 WebP 高清资源（体积直降 ~70%，加载提速 4 倍！）
- *   - Phase 1（首屏极速通道，仅 16 张核心图 ~250KB）：
- *     3D 奶龙 + 白天前院 + 中分投篮僵尸 + 基础僵尸 + 默认首发 10 植物
- *     启动加载动画约 0.8~1.5 秒即达 100% 平滑进入高清主大厅！
- *   - Phase 2（后台无感静默预热）：
- *     进入大厅后自动在后台以 8 并发静默拉取其余 5 张地图 / 40 植物 / 30 僵尸 / 196 藏品
- *   - 动态需求抢占（Priority Preemption）：
- *     玩家打开选卡/图鉴/商店/战斗时，当前画面所需贴图立刻插队最高优先级拉取
+ *  奶龙大战僵尸 — 全量 415 张 AI 手绘 WebP 流式预加载 + 动态抢占调度引擎 (js/sprites.js)
+ *  全量覆盖：50 奶龙植物 + 34 僵尸/BOSS + 196 藏品 + 6 手绘校准地图 + 3D 奶龙
+ *           + 43 道具/弹道/节点/HUD 图标 + 50 肉鸽事件插画 + 35 成就奖杯
+ *   - Phase 1（首屏极速通道，仅 21 张核心图 ~310KB）：约 0.8~1.5 秒进入高清主大厅
+ *   - Phase 2（后台无感静默预热）：8 并发后台静默拉取其余全部资源
+ *   - 动态需求抢占（Priority Preemption）：玩家所见任意画面即刻插队高优加载
  *  ========================================================== */
 (function (global) {
   'use strict';
@@ -38,19 +35,35 @@
   var READY_UI = {
     nailong_hero: 1
   };
+  var READY_PROPS = {
+    shovel: 1, mower: 1, sun: 1, coin: 1, brain: 1, grave: 1, crater: 1,
+    pumpkin_shell: 1, vase_normal: 1, vase_plant: 1, vase_mystery: 1,
+    bowlnut: 1, bowlnut_boom: 1, flag_icon: 1, lock_icon: 1, crown: 1,
+    pot_buried: 1,
+    proj_pea: 1, proj_ice: 1, proj_fire: 1, proj_cabbage: 1, proj_kernel: 1,
+    proj_butter: 1, proj_melon: 1, proj_wintermelon: 1, proj_cob: 1,
+    proj_basketball: 1, proj_star: 1, proj_spike: 1, proj_zpea: 1,
+    node_battle: 1, node_elite: 1, node_wonder: 1, node_shop: 1, node_event: 1,
+    node_mower: 1, node_conveyor: 1, node_wonderend: 1, node_vase: 1,
+    icon_pause: 1, icon_play: 1, icon_sound_on: 1, icon_sound_off: 1
+  };
 
-  // 首屏极速通道：仅主菜单 3 核心图 + 首发 10 植物 + 基础 3 僵尸（共 16 张，约 250KB）
+  // Phase 1 首屏极速通道（21 张核心图，~310KB，约 0.8~1.5 秒即可进入高清大厅）
   var BOOT_PLANTS = [
     'sunflower', 'peashooter', 'wallnut', 'potatomine', 'snowpea',
     'cherrybomb', 'repeater', 'cabbagepult', 'cactus', 'spikeweed'
   ];
   var BOOT_ZOMBIES = ['catapult', 'normal', 'cone', 'bucket'];
+  var BOOT_PROPS = ['shovel', 'mower', 'sun', 'proj_pea', 'proj_ice'];
 
   var plants = {};
   var zombies = {};
   var relics = {};
   var maps = {};
   var ui = {};
+  var props = {};
+  var events = {};
+  var achieves = {};
 
   var bootTotal = 0;
   var bootDone = 0;
@@ -140,16 +153,21 @@
     bgQueue.push({ bucket: bucket, key: key, src: src });
   }
 
-  function preloadAll(plantKeys, zombieKeys, mapKeys, relicKeys) {
+  function preloadAll(plantKeys, zombieKeys, mapKeys, relicKeys, eventKeys, achieveKeys) {
     var i, k;
-    var bootSetP = {}, bootSetZ = {};
+    var bootSetP = {}, bootSetZ = {}, bootSetPr = {};
     for (i = 0; i < BOOT_PLANTS.length; i++) bootSetP[BOOT_PLANTS[i]] = 1;
     for (i = 0; i < BOOT_ZOMBIES.length; i++) bootSetZ[BOOT_ZOMBIES[i]] = 1;
+    for (i = 0; i < BOOT_PROPS.length; i++) bootSetPr[BOOT_PROPS[i]] = 1;
 
-    // ---- Phase 1：首屏极速通道（高优并发拉取，极速进入高清大厅） ----
+    // ---- Phase 1：首屏极速通道 ----
     var bootJobs = [];
     if (READY_UI.nailong_hero) bootJobs.push({ b: ui, k: 'nailong_hero', s: 'assets/ui/nailong_hero.webp' });
     if (READY_MAPS.day) bootJobs.push({ b: maps, k: 'day', s: 'assets/maps/day.webp' });
+    for (i = 0; i < BOOT_PROPS.length; i++) {
+      k = BOOT_PROPS[i];
+      if (READY_PROPS[k]) bootJobs.push({ b: props, k: k, s: 'assets/props/' + k + '.webp' });
+    }
     for (i = 0; i < BOOT_ZOMBIES.length; i++) {
       k = BOOT_ZOMBIES[i];
       if (READY_ZOMBIES[k]) bootJobs.push({ b: zombies, k: k, s: 'assets/zombies/' + k + '.webp' });
@@ -163,7 +181,10 @@
       loadImg(bootJobs[i].b, bootJobs[i].k, bootJobs[i].s, true, true);
     }
 
-    // ---- Phase 2：后台无感静默流式预热（其余地图 -> 植物 -> 僵尸/BOSS -> 196 藏品） ----
+    // ---- Phase 2：后台无感静默流式预热 ----
+    for (k in READY_PROPS) {
+      if (READY_PROPS[k] && !bootSetPr[k]) enqueueBg(props, k, 'assets/props/' + k + '.webp');
+    }
     for (i = 0; i < mapKeys.length; i++) {
       k = mapKeys[i];
       if (READY_MAPS[k] && k !== 'day') enqueueBg(maps, k, 'assets/maps/' + k + '.webp');
@@ -183,13 +204,23 @@
         enqueueBg(relics, k, 'assets/relics/' + k + '.webp');
       }
     }
+    if (eventKeys && eventKeys.length) {
+      for (i = 0; i < eventKeys.length; i++) {
+        k = eventKeys[i];
+        enqueueBg(events, k, 'assets/events/' + k + '.webp');
+      }
+    }
+    if (achieveKeys && achieveKeys.length) {
+      for (i = 0; i < achieveKeys.length; i++) {
+        k = achieveKeys[i];
+        enqueueBg(achieves, k, 'assets/achieves/' + k + '.webp');
+      }
+    }
 
     if (bootTotal === 0 || bootDone >= bootTotal) startBgQueue();
-    // 兜底：最多 2.5 秒后无论如何启动后台队列
     setTimeout(startBgQueue, 2500);
   }
 
-  /* ---- 动态需求抢占：玩家看到哪张图，立刻插队高优先级加载！ ---- */
   function demand(bucket, key, src) {
     var e = bucket[key];
     if (!e) {
@@ -209,6 +240,18 @@
   function getRelic(key) {
     if (!key) return null;
     return demand(relics, key, 'assets/relics/' + key + '.webp');
+  }
+  function getProp(key) {
+    if (!key || !READY_PROPS[key]) return null;
+    return demand(props, key, 'assets/props/' + key + '.webp');
+  }
+  function getEvent(key) {
+    if (!key) return null;
+    return demand(events, key, 'assets/events/' + key + '.webp');
+  }
+  function getAchieve(key) {
+    if (!key) return null;
+    return demand(achieves, key, 'assets/achieves/' + key + '.webp');
   }
   function getMap(key) {
     if (!key || !READY_MAPS[key]) return null;
@@ -254,6 +297,9 @@
     getPlant: getPlant,
     getZombie: getZombie,
     getRelic: getRelic,
+    getProp: getProp,
+    getEvent: getEvent,
+    getAchieve: getAchieve,
     getMap: getMap,
     getUI: getUI,
     isReady: isReady,

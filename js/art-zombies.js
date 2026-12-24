@@ -31,39 +31,16 @@
     c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill();
   }
 
-  /* ---- 精致旋转篮球绘制（投篮僵尸飞行弹道） ---- */
+  /* ---- 高清手绘旋转篮球弹道（投篮僵尸抛射） ---- */
   function drawBasketball(x, y, r, rot) {
+    var img = global.NLSprites && global.NLSprites.getProp('proj_basketball');
+    if (!img) return;
     var c = B.ctx;
+    var sz = r * 2.25;
     c.save();
     c.translate(x, y);
     c.rotate(rot || 0);
-    var g = c.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.15, 0, 0, r);
-    g.addColorStop(0, '#FFA844');
-    g.addColorStop(0.55, '#E86A1A');
-    g.addColorStop(1, '#A63C08');
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(0, 0, r, 0, TAU);
-    c.fill();
-    c.strokeStyle = '#2B180C';
-    c.lineWidth = Math.max(1.2, r * 0.13);
-    c.beginPath();
-    c.moveTo(-r, 0); c.lineTo(r, 0);
-    c.moveTo(0, -r); c.lineTo(0, r);
-    c.stroke();
-    c.beginPath();
-    c.arc(-r * 0.72, 0, r * 0.72, -0.78, 0.78);
-    c.stroke();
-    c.beginPath();
-    c.arc(r * 0.72, 0, r * 0.72, Math.PI - 0.78, Math.PI + 0.78);
-    c.stroke();
-    c.beginPath();
-    c.arc(0, 0, r, 0, TAU);
-    ink(c, '#3B1E08', Math.max(1.4, r * 0.14));
-    c.fillStyle = 'rgba(255,245,210,0.35)';
-    c.beginPath();
-    c.ellipse(-r * 0.3, -r * 0.35, r * 0.28, r * 0.16, -0.5, 0, TAU);
-    c.fill();
+    c.drawImage(img, -sz / 2, -sz / 2, sz, sz);
     c.restore();
   }
 

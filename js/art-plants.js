@@ -64,30 +64,18 @@
     c.restore();
   }
 
-  /* ---- 未装填土豆奶：埋土蓄能状态（武装后弹出高清土豆奶立绘） ---- */
+  /* ---- 未装填土豆奶：高清手绘埋土蓄能土堆 + 红灯心跳 ---- */
   function drawBuriedPotatoMine(c, t, seed) {
+    var img = global.NLSprites && global.NLSprites.getProp('pot_buried');
+    if (!img) return;
     var blink = 0.45 + 0.55 * Math.sin(t * 6.5 + seed);
     c.save();
-    var mg = c.createLinearGradient(0, 14, 0, 34);
-    mg.addColorStop(0, '#9B6B3E');
-    mg.addColorStop(1, '#5D3A1A');
-    c.fillStyle = mg;
-    c.beginPath();
-    c.ellipse(0, 26, 26, 12, 0, Math.PI, TAU);
-    c.closePath();
-    c.fill();
-    inkStroke(c, '#3C220C', 1.5);
-    // 露土闪烁天线
-    c.strokeStyle = '#6B4E2E';
-    c.lineWidth = 2.2;
-    c.beginPath();
-    c.moveTo(0, 14);
-    c.lineTo(0, 2);
-    c.stroke();
-    c.fillStyle = 'rgba(255,95,70,' + (0.4 + blink * 0.6).toFixed(2) + ')';
-    c.beginPath();
-    c.arc(0, 0, 4.5, 0, TAU);
-    c.fill();
+    c.drawImage(img, -36, -34, 72, 72);
+    var pg = c.createRadialGradient(0, -14, 1, 0, -14, 13);
+    pg.addColorStop(0, 'rgba(255,80,60,' + (blink * 0.75).toFixed(2) + ')');
+    pg.addColorStop(1, 'rgba(255,60,40,0)');
+    c.fillStyle = pg;
+    c.beginPath(); c.arc(0, -14, 13, 0, TAU); c.fill();
     c.restore();
   }
 
@@ -432,16 +420,15 @@
     }
     c.restore();
 
-    // 南瓜铠甲外罩
+    // 南瓜铠甲外罩（高清中空手绘南瓜护甲套）
     if (p.pumpkinHp > 0) {
       var pr = B.clamp(p.pumpkinHp / 4000, 0, 1);
+      var pkImg = global.NLSprites && global.NLSprites.getProp('pumpkin_shell');
       c.save();
-      c.globalAlpha = 0.55 + 0.32 * pr;
-      var pgrad = c.createLinearGradient(p.x - 36, p.y - 10, p.x + 36, p.y + 30);
-      pgrad.addColorStop(0, '#FFB347'); pgrad.addColorStop(1, '#C45A12');
-      c.fillStyle = pgrad;
-      c.beginPath(); c.ellipse(p.x, p.y + 14, 38, 22, 0, 0, TAU); c.fill();
-      inkStroke(c, '#6E2B08', 2.4);
+      if (pkImg) {
+        c.globalAlpha = 0.78 + 0.22 * pr;
+        c.drawImage(pkImg, p.x - 45, p.y - 26, 90, 68);
+      }
       c.globalAlpha = 1;
       var pw = 42, px = p.x - pw / 2, py = p.y + 34;
       c.fillStyle = 'rgba(0,0,0,0.45)';

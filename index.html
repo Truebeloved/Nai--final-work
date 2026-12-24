@@ -48,9 +48,9 @@
 <body>
 <div id="wrap"><canvas id="game"></canvas></div>
 <div id="rotate-tip">↻ 横屏游玩体验更佳</div>
-<script src="js/sprites.js?v=4"></script>
-<script src="js/art-plants.js?v=4"></script>
-<script src="js/art-zombies.js?v=4"></script>
+<script src="js/sprites.js?v=5"></script>
+<script src="js/art-plants.js?v=5"></script>
+<script src="js/art-zombies.js?v=5"></script>
 <script>
 (function () {
 'use strict';
@@ -1204,23 +1204,10 @@ function unlockCodex(cat, id) {
   return true;
 }
 function drawLockIcon(x, y, sz, color) {
-  var w = sz * 0.72, h = sz * 0.56;
+  var img = window.NLSprites && window.NLSprites.getProp('lock_icon');
+  if (!img) return;
   ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = color || '#C9C2E0';
-  ctx.strokeStyle = color || '#C9C2E0';
-  ctx.lineWidth = Math.max(2, sz * 0.11);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(0, -h * 0.42, w * 0.3, Math.PI, 0);
-  ctx.stroke();
-  roundRect(ctx, -w / 2, -h * 0.42, w, h, sz * 0.1);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(22,20,36,0.95)';
-  ctx.beginPath();
-  ctx.arc(0, 0, sz * 0.08, 0, TAU);
-  ctx.fill();
-  ctx.fillRect(-sz * 0.032, 0, sz * 0.064, h * 0.32);
+  ctx.drawImage(img, x - sz * 0.58, y - sz * 0.58, sz * 1.16, sz * 1.16);
   ctx.restore();
 }
 
@@ -1353,19 +1340,18 @@ function drawAchToast() {
   ctx.strokeStyle = '#FFD54A';
   ctx.lineWidth = 3;
   ctx.stroke();
-  // 奖杯底圆
+  // 奖杯底圆 + 高清手绘成就奖杯图标
   ctx.beginPath();
-  ctx.arc(x + 42, y + h / 2, 24, 0, TAU);
+  ctx.arc(x + 42, y + h / 2, 26, 0, TAU);
   ctx.fillStyle = 'rgba(255,213,74,0.22)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,213,74,0.7)';
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.font = '30px ' + FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#FFE27A';
-  ctx.fillText(a.icon || '🏆', x + 42, y + h / 2 + 2);
+  var achImg = window.NLSprites && window.NLSprites.getAchieve(a.id);
+  if (achImg) {
+    ctx.drawImage(achImg, x + 42 - 22, y + h / 2 - 22, 44, 44);
+  }
   // 文本
   ctx.textAlign = 'left';
   ctx.font = 'bold 13px ' + FONT;
@@ -4486,7 +4472,7 @@ function updateProjectiles(dt) {
           if (z.dying || z.charmed) continue;
           if (z.row === hrow && Math.abs(z.x - pr.targetX) < radius + (pr.cls ? 26 : 0)) {
             damageZombie(z, pr.dmg, !!pr.slow, { bypassDoor: true });
-            if (pr.butter && Math.random() < pr.butter) {
+            if (pr.isButter || (!pr.hasOwnProperty('isButter') && pr.butter && Math.random() < pr.butter)) {
               z.stun = Math.max(z.stun || 0, 4);
               addFloat(z.x, cellY(z.row) - 50, '黄油定身！', '#FFE066');
             }
@@ -4919,71 +4905,31 @@ function drawBossBar() {
   }
 }
 
-/* ---- 砸罐模式的罐子 ---- */
+/* ---- 砸罐模式的罐子（高清手绘古陶/植物绿罐/神秘紫罐） ---- */
 function drawVase(v) {
   ctx.save();
   ctx.translate(v.x, v.y);
   if (v.hurt > 0) ctx.translate(rand(-2, 2), rand(-1, 1));
 
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillStyle = 'rgba(0,0,0,0.24)';
   ctx.beginPath();
   ctx.ellipse(0, 36, 28, 8, 0, 0, TAU);
   ctx.fill();
 
-  var g = ctx.createLinearGradient(-30, 0, 30, 0);
-  g.addColorStop(0, '#B5652F');
-  g.addColorStop(0.45, '#DE8E52');
-  g.addColorStop(1, '#8E4B20');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.moveTo(-15, -40);
-  ctx.quadraticCurveTo(-31, -30, -31, 0);
-  ctx.quadraticCurveTo(-31, 30, -17, 38);
-  ctx.lineTo(17, 38);
-  ctx.quadraticCurveTo(31, 30, 31, 0);
-  ctx.quadraticCurveTo(31, -30, 15, -40);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#6E3614';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  // 罐口
-  ctx.fillStyle = '#7A3F18';
-  ctx.beginPath();
-  ctx.ellipse(0, -40, 16, 7.5, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = '#4A2410';
-  ctx.beginPath();
-  ctx.ellipse(0, -40, 11, 5, 0, 0, TAU);
-  ctx.fill();
-
-  // 纹饰
-  ctx.strokeStyle = 'rgba(255,230,180,0.5)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-27, -8);
-  ctx.quadraticCurveTo(0, 2, 27, -8);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-26, 12);
-  ctx.quadraticCurveTo(0, 20, 26, 12);
-  ctx.stroke();
-
-  // 高光
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(-15, -8, 6, 18, 0.2, 0, TAU);
-  ctx.fill();
+  var vKey = v.bossVase ? 'vase_mystery' : ((v.col <= 2 && v.content && v.content.kind === 'plant') ? 'vase_plant' : 'vase_normal');
+  var vImg = window.NLSprites && window.NLSprites.getProp(vKey);
+  if (vImg) {
+    ctx.drawImage(vImg, -41, -44, 82, 82);
+  }
 
   // 被啃出裂纹
   if (v.hp < v.maxHp * 0.6) {
-    ctx.strokeStyle = 'rgba(60,30,10,0.7)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(45,18,6,0.82)';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(-8, -30);
-    ctx.lineTo(-2, -16);
-    ctx.lineTo(-10, -4);
+    ctx.moveTo(-8, -22);
+    ctx.lineTo(-2, -8);
+    ctx.lineTo(-10, 6);
     ctx.stroke();
   }
   ctx.restore();
@@ -5053,169 +4999,90 @@ function drawMowerSlots() {
   }
 }
 
-/* ---- 推车 ---- */
+/* ---- 推车（高清横版正侧面朝右除草机 + 启动震动尾气） ---- */
 function drawMower(m) {
-  var y = cellY(m.row) + 26;
+  var y = cellY(m.row) + CELL_H * 0.34;
   ctx.save();
   ctx.translate(m.x, y);
 
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
-  ctx.ellipse(0, 16, 26, 7, 0, 0, TAU);
+  ctx.ellipse(0, 6, 30, 8, 0, 0, TAU);
   ctx.fill();
 
-  // 车身
-  ctx.fillStyle = '#D8433A';
-  roundRect(ctx, -18, -14, 40, 22, 6);
-  ctx.fill();
-  ctx.fillStyle = '#FF6B5B';
-  roundRect(ctx, -15, -12, 34, 6, 3);
-  ctx.fill();
-
-  // 把手
-  ctx.strokeStyle = '#5A5A5A';
-  ctx.lineWidth = 3.5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(18, -12);
-  ctx.lineTo(30, -30);
-  ctx.lineTo(38, -30);
-  ctx.stroke();
-
-  // 轮子
-  ctx.fillStyle = '#2A2A2A';
-  ctx.beginPath();
-  ctx.arc(-10, 10, 9, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(10, 10, 9, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = '#C0C0C0';
-  ctx.beginPath();
-  ctx.arc(-10, 10, 3.5, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(10, 10, 3.5, 0, TAU);
-  ctx.fill();
-
-  // 旋转刀片
-  ctx.save();
-  ctx.translate(22, 0);
-  ctx.rotate(m.spin);
-  ctx.strokeStyle = '#E8E8E8';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-7, 0);
-  ctx.lineTo(7, 0);
-  ctx.stroke();
-  ctx.restore();
-
+  var img = window.NLSprites && window.NLSprites.getProp('mower');
+  if (img) {
+    var vib = m.active ? Math.sin((m.spin || 0) * 6) * 1.4 : 0;
+    ctx.drawImage(img, -36, -54 + vib, 72, 64);
+  }
   ctx.restore();
 }
 
-/* ---- 投射物 ---- */
+/* ---- 投射物（全部 13 种高清手绘 AI 弹道贴图） ---- */
 function drawProjectiles() {
   for (var i = 0; i < state.projectiles.length; i++) {
     var pr = state.projectiles[i];
     if (pr.kind === 'zball') {
       NLZombieArt.drawBasketball(pr.x, pr.y, 12, pr.spin || 0);
     } else if (pr.kind === 'melon' || pr.kind === 'lob') {
-      ctx.save();
-      ctx.translate(pr.x, pr.y);
-      ctx.rotate(pr.spin);
-      var lcol = '#FFD54A', ldark = '#EDA51C';
-      if (pr.style === 'cabbage') { lcol = '#8FD04A'; ldark = '#4FA83A'; }
-      else if (pr.style === 'kernel') { lcol = '#FFE066'; ldark = '#D9A81A'; }
-      else if (pr.style === 'melon') { lcol = '#5FBF3A'; ldark = '#2E7D1E'; }
-      else if (pr.style === 'wintermelon') { lcol = '#7FD0F0'; ldark = '#3E8FB0'; }
-      else if (pr.style === 'cob') { lcol = '#FFD43A'; ldark = '#B8860B'; }
-      var lrad = pr.cob ? 17 : 13;
-      ctx.fillStyle = lcol;
-      ctx.beginPath();
-      ctx.arc(0, 0, lrad, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = ldark;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, lrad, 0, TAU);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-lrad, 0);
-      ctx.quadraticCurveTo(0, -8, lrad, 0);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, -lrad);
-      ctx.lineTo(0, lrad);
-      ctx.stroke();
-      ctx.restore();
+      var lKey = 'proj_cabbage';
+      if (pr.style === 'kernel') lKey = pr.isButter ? 'proj_butter' : 'proj_kernel';
+      else if (pr.style === 'melon') lKey = 'proj_melon';
+      else if (pr.style === 'wintermelon') lKey = 'proj_wintermelon';
+      else if (pr.style === 'cob') lKey = 'proj_cob';
+      var lImg = window.NLSprites && window.NLSprites.getProp(lKey);
+      if (lImg) {
+        var lsz = pr.cob ? 52 : ((pr.style === 'melon' || pr.style === 'wintermelon') ? 38 : (pr.isButter ? 30 : 30));
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        if (!pr.cob) ctx.rotate(pr.spin);
+        ctx.drawImage(lImg, -lsz / 2, -lsz / 2, lsz, lsz);
+        ctx.restore();
+      }
     } else if (pr.kind === 'bowl') {
       ctx.save();
       ctx.translate(pr.x, pr.y);
       ctx.rotate(pr.spin || 0);
-      ctx.scale(0.82, 0.82);
       drawBowlNutShape(0, 0, !!pr.explode);
       ctx.restore();
     } else if (pr.kind === 'zpea') {
-      ctx.fillStyle = '#8FC93A';
-      ctx.beginPath(); ctx.arc(pr.x, pr.y, 7, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#C8E88A';
-      ctx.beginPath(); ctx.arc(pr.x - 2, pr.y - 2, 2.5, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#5A8A1A';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(pr.x, pr.y, 7, 0, TAU); ctx.stroke();
+      var zpImg = window.NLSprites && window.NLSprites.getProp('proj_zpea');
+      if (zpImg) ctx.drawImage(zpImg, pr.x - 14, pr.y - 14, 28, 28);
     } else if (pr.kind === 'homing') {
-      ctx.fillStyle = '#FFE9A0';
-      ctx.beginPath();
-      ctx.moveTo(pr.x, pr.y - 7);
-      ctx.lineTo(pr.x + 5, pr.y + 6);
-      ctx.lineTo(pr.x - 5, pr.y + 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#C89A4A';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      var spImg = window.NLSprites && window.NLSprites.getProp('proj_spike');
+      if (spImg) {
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        if (pr.vx || pr.vy) ctx.rotate(Math.atan2(pr.vy || 0, pr.vx || 1));
+        ctx.drawImage(spImg, -16, -16, 32, 32);
+        ctx.restore();
+      }
     } else {
-      ctx.fillStyle = pr.kind === 'ice' ? '#8FD8FF' : (pr.kind === 'fire' ? '#FF8A3A' : '#FFE9A0');
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, 7, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = pr.kind === 'ice' ? '#FFFFFF' : (pr.kind === 'fire' ? '#FFE066' : '#FFF8D0');
-      ctx.beginPath();
-      ctx.arc(pr.x - 2, pr.y - 2, 2.5, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = pr.kind === 'ice' ? '#4FB0E0' : (pr.kind === 'fire' ? '#D94A1A' : '#E0A93A');
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, 7, 0, TAU);
-      ctx.stroke();
+      var pKey = pr.kind === 'ice' ? 'proj_ice' : (pr.kind === 'fire' ? 'proj_fire' : (pr.cactus ? 'proj_spike' : (pr.fan ? 'proj_star' : 'proj_pea')));
+      var pImg = window.NLSprites && window.NLSprites.getProp(pKey);
+      if (pImg) {
+        var psz = pr.kind === 'fire' ? 34 : (pr.kind === 'ice' ? 28 : (pr.cactus ? 30 : (pr.fan ? 26 : 24)));
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        if (pr.vx < 0) ctx.scale(-1, 1);
+        if (pr.fan) ctx.rotate((state.animT || 0) * 8);
+        ctx.drawImage(pImg, -psz / 2, -psz / 2, psz, psz);
+        ctx.restore();
+      }
     }
   }
 }
 
-/* ---- 阳光 ---- */
+/* ---- 阳光（高清手绘太阳球 + 柔光旋转呼吸） ---- */
 function drawSun(x, y, r, t) {
+  var img = window.NLSprites && window.NLSprites.getProp('sun');
+  if (!img) return;
+  var sz = r * 2.55;
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(t * 0.6);
-  ctx.fillStyle = 'rgba(255,220,90,0.95)';
-  for (var i = 0; i < 10; i++) {
-    ctx.rotate(TAU / 10);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(r * 1.65, -r * 0.3);
-    ctx.lineTo(r * 1.65, r * 0.3);
-    ctx.closePath();
-    ctx.fill();
-  }
+  ctx.rotate((t || 0) * 0.45);
+  ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
   ctx.restore();
-  var g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.15, x, y, r);
-  g.addColorStop(0, '#FFFCB8');
-  g.addColorStop(0.55, '#FFD84A');
-  g.addColorStop(1, '#FF9E00');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, TAU);
-  ctx.fill();
 }
 
 function drawSuns(t) {
@@ -5263,36 +5130,10 @@ function drawFloats() {
 /* ---- 顶部 UI ---- */
 
 function drawBowlNutShape(cx, cy, explode) {
+  var img = window.NLSprites && window.NLSprites.getProp(explode ? 'bowlnut_boom' : 'bowlnut');
+  if (!img) return;
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.fillStyle = explode ? '#FF8A4A' : '#C98A4A';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 17, 21, 0, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = explode ? '#A8442F' : '#6B4423';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  ctx.strokeStyle = explode ? '#FFE0B0' : '#8A5A2B';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -17);
-  ctx.lineTo(0, 17);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 2, 9, 0.2, Math.PI - 0.2);
-  ctx.stroke();
-  ctx.fillStyle = explode ? '#FFE066' : '#7A4A20';
-  ctx.beginPath();
-  ctx.arc(-5, -6, 2.5, 0, TAU);
-  ctx.arc(5, -6, 2.5, 0, TAU);
-  ctx.fill();
-  if (explode) {
-    ctx.fillStyle = '#7A2A10';
-    ctx.font = 'bold 13px ' + FONT;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('!', 0, 2);
-  }
+  ctx.drawImage(img, cx - 24, cy - 24, 48, 48);
   ctx.restore();
 }
 
@@ -5466,30 +5307,14 @@ function drawShovelButton() {
   ctx.strokeStyle = sel ? '#FFD700' : (hov ? '#FFF0A8' : '#5E3C1A');
   ctx.stroke();
 
-  ctx.save();
-  ctx.translate(s.x + s.w / 2, s.y + s.h / 2 - 2);
-  ctx.rotate(-0.58);
-  // 木柄
-  ctx.strokeStyle = '#7A481E';
-  ctx.lineWidth = 5.5;
-  ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(0, 4); ctx.stroke();
-  ctx.strokeStyle = '#B8783E';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-1, -15); ctx.lineTo(-1, 3); ctx.stroke();
-  // 金属铲头
-  var sg = ctx.createLinearGradient(-9, 4, 9, 18);
-  sg.addColorStop(0, '#DCE4EC'); sg.addColorStop(0.5, '#9BA6B0'); sg.addColorStop(1, '#68737E');
-  ctx.fillStyle = sg;
-  ctx.beginPath();
-  ctx.moveTo(-9, 4); ctx.lineTo(9, 4); ctx.lineTo(9, 12);
-  ctx.quadraticCurveTo(0, 22, -9, 12);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#424A52';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.restore();
+  var shImg = window.NLSprites && window.NLSprites.getProp('shovel');
+  if (shImg) {
+    ctx.save();
+    ctx.translate(s.x + s.w / 2, s.y + s.h / 2 - 4);
+    if (sel) ctx.rotate(-0.14);
+    ctx.drawImage(shImg, -20, -20, 40, 40);
+    ctx.restore();
+  }
 
   // 快捷键 S 标识
   ctx.font = 'bold 9px ' + FONT;
@@ -5526,40 +5351,11 @@ function drawSmallButton(r, kind) {
   ctx.lineWidth = 1.8;
   ctx.stroke();
 
-  ctx.save();
-  ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
-  ctx.fillStyle = '#4A2D12';
-  ctx.strokeStyle = '#4A2D12';
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  if (kind === 'pause') {
-    if (state.status === 'paused') {
-      ctx.beginPath();
-      ctx.moveTo(-4, -7); ctx.lineTo(6, 0); ctx.lineTo(-4, 7);
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      roundRect(ctx, -5.5, -7, 4, 14, 1.5); ctx.fill();
-      roundRect(ctx, 1.5, -7, 4, 14, 1.5); ctx.fill();
-    }
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(-8, -3); ctx.lineTo(-3.5, -3); ctx.lineTo(2, -7.5);
-    ctx.lineTo(2, 7.5); ctx.lineTo(-3.5, 3); ctx.lineTo(-8, 3);
-    ctx.closePath();
-    ctx.fill();
-    if (muted) {
-      ctx.strokeStyle = '#B82E20';
-      ctx.beginPath();
-      ctx.moveTo(5.5, -4.5); ctx.lineTo(11, 4.5);
-      ctx.moveTo(11, -4.5); ctx.lineTo(5.5, 4.5);
-      ctx.stroke();
-    } else {
-      ctx.beginPath(); ctx.arc(2.5, 0, 5.5, -0.85, 0.85); ctx.stroke();
-      ctx.beginPath(); ctx.arc(2.5, 0, 9.2, -0.85, 0.85); ctx.stroke();
-    }
+  var sbKey = kind === 'pause' ? (state.status === 'paused' ? 'icon_play' : 'icon_pause') : (muted ? 'icon_sound_off' : 'icon_sound_on');
+  var sbImg = window.NLSprites && window.NLSprites.getProp(sbKey);
+  if (sbImg) {
+    ctx.drawImage(sbImg, r.x + r.w / 2 - 12, r.y + r.h / 2 - 12, 24, 24);
   }
-  ctx.restore();
   ctx.restore();
 }
 
@@ -6199,22 +5995,15 @@ function drawCoinBadge(x, y, coins) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.beginPath();
-  ctx.arc(x + 24, y + 22, 14, 0, TAU);
-  ctx.fillStyle = '#FFD54A';
-  ctx.fill();
-  ctx.strokeStyle = '#B8860B';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  ctx.fillStyle = '#8A5A08';
-  ctx.font = 'bold 15px ' + FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('奶', x + 24, y + 23);
+  var cImg = window.NLSprites && window.NLSprites.getProp('coin');
+  if (cImg) {
+    ctx.drawImage(cImg, x + 8, y + 6, 32, 32);
+  }
 
   ctx.fillStyle = '#FFE9A8';
   ctx.font = 'bold 23px ' + FONT;
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
   ctx.fillText(String(coins), x + 46, y + 23);
 }
 
@@ -6330,10 +6119,17 @@ function drawRogueRouteNode(layerIdx, idx) {
                   : (st === 'done' ? '#FFD54A' : 'rgba(255,255,255,0.25)');
   ctx.stroke();
 
-  ctx.font = '32px ' + FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(def.icon, x, y + 1);
+  var NODE_PROP_MAP = {
+    battle: 'node_battle', elite: 'node_elite', boss: 'node_elite',
+    shop: 'node_shop', event: 'node_event', mower: 'node_mower',
+    vaseb: 'node_vase', bowling: 'bowlnut', conveyor: 'node_conveyor',
+    wonder: 'node_wonder', wonderend: 'node_wonderend'
+  };
+  var nImg = window.NLSprites && window.NLSprites.getProp(NODE_PROP_MAP[node.kind] || 'node_battle');
+  if (nImg) {
+    var nsz = rr * 1.48;
+    ctx.drawImage(nImg, x - nsz / 2, y - nsz / 2, nsz, nsz);
+  }
   ctx.restore();
 
   if (lockedOther) {
@@ -6690,12 +6486,19 @@ function drawRogueEvent() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  ctx.font = '64px ' + FONT;
-  ctx.fillText(ev.icon, W / 2, 106);
+  var evImg = window.NLSprites && window.NLSprites.getEvent(ev.id);
+  if (evImg) {
+    var eg = ctx.createRadialGradient(W / 2, 108, 12, W / 2, 108, 66);
+    eg.addColorStop(0, 'rgba(255,226,122,0.34)');
+    eg.addColorStop(1, 'rgba(255,226,122,0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath(); ctx.arc(W / 2, 108, 66, 0, TAU); ctx.fill();
+    ctx.drawImage(evImg, W / 2 - 52, 56, 104, 104);
+  }
 
-  ctx.font = 'bold 40px ' + FONT;
+  ctx.font = 'bold 40px ' + FONT_TITLE;
   ctx.fillStyle = '#FFE27A';
-  ctx.fillText(ev.title, W / 2, 176);
+  ctx.fillText(ev.title, W / 2, 178);
 
   ctx.font = '21px ' + FONT;
   ctx.fillStyle = '#E8E0FF';
@@ -6762,23 +6565,11 @@ function drawShopItem(it, x, y, w, h) {
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     wrapText(PLANTS[it.id].desc, x + w / 2, yy + 186, w - 28, 24);
   } else if (it.kind === 'mower') {
-    ctx.save();
-    ctx.translate(x + w / 2, yy + 78);
-    ctx.scale(1.25, 1.25);
-    ctx.fillStyle = '#D8433A';
-    roundRect(ctx, -18, -14, 40, 22, 6); ctx.fill();
-    ctx.fillStyle = '#FF6B5B';
-    roundRect(ctx, -15, -12, 34, 6, 3); ctx.fill();
-    ctx.strokeStyle = '#5A5A5A'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(18, -12); ctx.lineTo(30, -30); ctx.lineTo(38, -30); ctx.stroke();
-    ctx.fillStyle = '#2A2A2A';
-    ctx.beginPath(); ctx.arc(-10, 10, 9, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(10, 10, 9, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#C0C0C0';
-    ctx.beginPath(); ctx.arc(-10, 10, 3.5, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(10, 10, 3.5, 0, TAU); ctx.fill();
-    ctx.restore();
-    ctx.font = 'bold 24px ' + FONT;
+    var mShopImg = window.NLSprites && window.NLSprites.getProp('mower');
+    if (mShopImg) {
+      ctx.drawImage(mShopImg, x + w / 2 - 48, yy + 22, 96, 86);
+    }
+    ctx.font = 'bold 24px ' + FONT_TITLE;
     ctx.fillStyle = '#B8FFF8';
     ctx.fillText('除草机', x + w / 2, yy + 142);
     ctx.font = '17px ' + FONT;
@@ -7401,9 +7192,11 @@ function drawCodex() {
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.globalAlpha = achGot ? 1 : 0.4;
-      ctx.font = '32px ' + FONT;
-      ctx.fillText(it.icon || '🏆', x + w / 2, y + 36);
+      ctx.globalAlpha = achGot ? 1 : 0.35;
+      var aGridImg = window.NLSprites && window.NLSprites.getAchieve(it.id);
+      if (aGridImg) {
+        ctx.drawImage(aGridImg, x + w / 2 - 26, y + 10, 52, 52);
+      }
       ctx.globalAlpha = 1;
       ctx.font = '12px ' + FONT;
       ctx.fillStyle = achGot ? '#FFE9A8' : '#9A94B0';
@@ -7445,11 +7238,22 @@ function drawCodex() {
       drawZombiePreviewShape(it.id, x + w / 2, y + 34, gzd && gzd.big ? 0.25 : 0.38, t);
     } else if (codex.tab === 'relic') {
       drawRelicIcon(it.id, x + w / 2, y + 40, 58, it.icon, null);
-    } else {
-      ctx.font = '36px ' + FONT;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(it.icon || '❔', x + w / 2, y + 40);
+    } else if (codex.tab === 'event') {
+      var evTileImg = window.NLSprites && window.NLSprites.getEvent(it.id);
+      if (evTileImg) ctx.drawImage(evTileImg, x + w / 2 - 29, y + 11, 58, 58);
+    } else if (codex.tab === 'map') {
+      var mpTileImg = window.NLSprites && window.NLSprites.getMap(it.id);
+      if (mpTileImg) {
+        ctx.save();
+        roundRect(ctx, x + 9, y + 14, w - 18, 50, 8);
+        ctx.clip();
+        ctx.drawImage(mpTileImg, x + 9, y + 14, w - 18, 50);
+        ctx.restore();
+        roundRect(ctx, x + 9, y + 14, w - 18, 50, 8);
+        ctx.strokeStyle = 'rgba(255,236,155,0.5)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -7526,11 +7330,30 @@ function drawCodex() {
     } else if (codex.tab === 'relic') {
       var cg2 = item.rarity === 'legend' ? 'rgba(224,123,255,0.45)' : (item.rarity === 'rare' ? 'rgba(255,213,74,0.38)' : (item.rarity === 'cursed' ? 'rgba(255,106,122,0.36)' : 'rgba(130,185,255,0.28)'));
       drawRelicIcon(item.id, dcx, dy + 88, 114, item.icon, cg2);
-    } else {
-      ctx.font = '76px ' + FONT;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(item.icon || '❔', dcx, dy + 88);
+    } else if (codex.tab === 'event') {
+      var evDetImg = window.NLSprites && window.NLSprites.getEvent(item.id);
+      if (evDetImg) ctx.drawImage(evDetImg, dcx - 56, dy + 32, 112, 112);
+    } else if (codex.tab === 'achieve') {
+      var achDetImg = window.NLSprites && window.NLSprites.getAchieve(item.id);
+      if (achDetImg) {
+        ctx.save();
+        if (!item.achieved) ctx.globalAlpha = 0.4;
+        ctx.drawImage(achDetImg, dcx - 56, dy + 32, 112, 112);
+        ctx.restore();
+      }
+    } else if (codex.tab === 'map') {
+      var mpDetImg = window.NLSprites && window.NLSprites.getMap(item.id);
+      if (mpDetImg) {
+        ctx.save();
+        roundRect(ctx, dcx - 122, dy + 24, 244, 122, 12);
+        ctx.clip();
+        ctx.drawImage(mpDetImg, dcx - 122, dy + 24, 244, 122);
+        ctx.restore();
+        roundRect(ctx, dcx - 122, dy + 24, 244, 122, 12);
+        ctx.strokeStyle = 'rgba(255,226,122,0.72)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
     }
     if (!item.locked) {
     ctx.textAlign = 'center';
@@ -8263,51 +8086,30 @@ function render() {
     for (var vv = 0; vv < vsArr.length; vv++) drawVase(vsArr[vv]);
   }
 
-  // 墓碑（夜晚关卡）
+  // 墓碑（夜晚关卡 · 高清手绘石碑）
   if (state.graves && state.graves.length) {
+    var gvImg = window.NLSprites && window.NLSprites.getProp('grave');
     for (var gr = 0; gr < state.graves.length; gr++) {
       var gvo = state.graves[gr];
       ctx.save();
       ctx.translate(gvo.x, gvo.y);
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath();
       ctx.ellipse(0, 34, 30, 8, 0, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#8E96A2';
-      ctx.strokeStyle = '#5A6270';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-22, 34);
-      ctx.lineTo(-22, -6);
-      ctx.quadraticCurveTo(-22, -38, 0, -38);
-      ctx.quadraticCurveTo(22, -38, 22, -6);
-      ctx.lineTo(22, 34);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#6E7684';
-      ctx.fillRect(-14, -18, 28, 6);
-      ctx.fillRect(-14, -6, 28, 6);
-      ctx.fillStyle = '#5A6270';
-      ctx.fillRect(-3, -18, 6, 18);
-      ctx.fillStyle = 'rgba(120,200,140,0.5)';
-      ctx.beginPath(); ctx.ellipse(-14, 28, 8, 4, -0.4, 0, TAU); ctx.fill();
+      if (gvImg) ctx.drawImage(gvImg, -40, -44, 80, 80);
       ctx.restore();
     }
   }
 
-  // 弹坑（毁灭菇：本场战斗内无法种植）
+  // 弹坑（毁灭菇 · 高清手绘紫黑焦土弹坑）
   if (state.craters && state.craters.length) {
+    var crImg = window.NLSprites && window.NLSprites.getProp('crater');
     for (var cd = 0; cd < state.craters.length; cd++) {
       var cr0 = state.craters[cd];
       ctx.save();
       ctx.translate(cr0.x, cr0.y);
-      ctx.fillStyle = 'rgba(0,0,0,0.25)';
-      ctx.beginPath(); ctx.ellipse(0, 30, 34, 10, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#241E2A';
-      ctx.beginPath(); ctx.ellipse(0, 12, 30, 21, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#38304A';
-      ctx.beginPath(); ctx.ellipse(-4, 6, 20, 13, 0, 0, TAU); ctx.fill();
+      if (crImg) ctx.drawImage(crImg, -44, -18, 88, 60);
       ctx.restore();
     }
   }
@@ -8342,8 +8144,9 @@ function render() {
       }
     }
   }
-  // 脑子（我是僵尸）
+  // 脑子（我是僵尸 · 高清手绘瓷盘脑子）
   if (state.mode === 'izombie' && state.iz) {
+    var brImg = window.NLSprites && window.NLSprites.getProp('brain');
     for (var br = 0; br < state.iz.brains.length; br++) {
       if (!state.iz.brains[br]) continue;
       var by = cellY(br) + Math.sin(t * 2.2 + br) * 2;
@@ -8351,22 +8154,9 @@ function render() {
       ctx.translate(IZ_BRAIN_X, by);
       ctx.fillStyle = 'rgba(0,0,0,0.25)';
       ctx.beginPath();
-      ctx.ellipse(0, 20, 16, 5, 0, 0, TAU);
+      ctx.ellipse(0, 20, 18, 6, 0, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#FF9AC8';
-      ctx.strokeStyle = '#B44A7A';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 17, 14, 0, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#E2679C';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-8, -4); ctx.quadraticCurveTo(-2, -9, 2, -3);
-      ctx.moveTo(2, 2); ctx.quadraticCurveTo(8, -2, 11, 3);
-      ctx.moveTo(-10, 5); ctx.quadraticCurveTo(-4, 9, 2, 6);
-      ctx.stroke();
+      if (brImg) ctx.drawImage(brImg, -26, -24, 52, 48);
       ctx.restore();
     }
   }
@@ -9439,7 +9229,7 @@ function classicUpdatePlant(p, def, dt, st) {
         kind: 'lob', cls: true, x: p.x + 10, y: p.y - 40, x0: p.x + 10, y0: p.y - 40,
         targetX: clamp(tx, GRID_X + 10, W - 20), row: p.row, hitRow: hrow, t: 0,
         dur: def.cob ? 0.9 : 0.72, dmg: def.dmg * ((st.rc && st.rc.cannonMul) || 1), splash: ((def.splash || 0) + ((st.rc && st.rc.lobberSplash) || 0)) * ((st.rc && st.rc.cannonMul) || 1),
-        slow: !!def.slow, butter: def.butter || 0, style: def.style || 'cabbage',
+        slow: !!def.slow, butter: def.butter || 0, isButter: !!(def.butter && Math.random() < def.butter), style: def.style || 'cabbage',
         spin: 0, cob: !!def.cob, radius: def.radius || 46
       });
       sfx(def.cob ? 'cannon' : 'pea');
@@ -10120,7 +9910,14 @@ function handleClassicSetupDown(x, y) {
 NLPlantArt.bind({ ctx: ctx, roundRect: roundRect, clamp: clamp, rand: rand, getCellH: function () { return CELL_H; }, FONT: FONT, PLANTS: PLANTS });
 NLZombieArt.bind({ ctx: ctx, roundRect: roundRect, clamp: clamp, cellY: cellY, getCellH: function () { return CELL_H; }, FONT: FONT, PVZ_ZOMBIES: PVZ_ZOMBIES, drawPvzPlantShape: NLPlantArt.drawPvzPlantShape });
 if (window.NLSprites) {
-  NLSprites.preloadAll(PVZ_PLANT_ORDER, Object.keys(PVZ_ZOMBIES), CLASSIC_MAP_ORDER, Object.keys(RELICS));
+  NLSprites.preloadAll(
+    PVZ_PLANT_ORDER,
+    Object.keys(PVZ_ZOMBIES),
+    CLASSIC_MAP_ORDER,
+    Object.keys(RELICS),
+    EVENTS.map(function (e) { return e.id; }),
+    ACHIEVEMENTS.map(function (a) { return a.id; })
+  );
 }
 ensureCodexDefaults();
 checkAchievements();
