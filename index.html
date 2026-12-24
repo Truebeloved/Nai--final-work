@@ -48,9 +48,9 @@
 <body>
 <div id="wrap"><canvas id="game"></canvas></div>
 <div id="rotate-tip">↻ 横屏游玩体验更佳</div>
-<script src="js/sprites.js"></script>
-<script src="js/art-plants.js"></script>
-<script src="js/art-zombies.js"></script>
+<script src="js/sprites.js?v=2"></script>
+<script src="js/art-plants.js?v=2"></script>
+<script src="js/art-zombies.js?v=2"></script>
 <script>
 (function () {
 'use strict';
@@ -7983,6 +7983,23 @@ function drawMenu(t) {
   }
   drawCornerPill(BTN_META, '局外加成  Lv.' + metaTotalLv(), '#4A346E', '#2A1B46', '#FFE88A', '#F0B62E', 'rgba(255,224,122,0.68)', '#FFE68A', '#3A1E04');
   drawCornerPill(BTN_CODEX, '图鉴', '#244A74', '#162C4A', '#A8E8FF', '#58B8F0', 'rgba(136,218,255,0.68)', '#D2F2FF', '#0C243C');
+
+  // 弱网首次打开时的轻量资源加载提示（首屏 3 张核心图就绪后即刻消失）
+  if (window.NLSprites && typeof window.NLSprites.heroReady === 'function' && !window.NLSprites.heroReady()) {
+    ctx.save();
+    roundRect(ctx, W / 2 - 118, 566, 236, 30, 15);
+    ctx.fillStyle = 'rgba(12,24,10,0.72)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,230,130,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.font = 'bold 13px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFE9A8';
+    ctx.fillText('高清美术资源加载中…', W / 2, 581);
+    ctx.restore();
+  }
 }
 
 function drawPauseOverlay() {

@@ -1,9 +1,10 @@
 # 奶龙大战僵尸 (Nailong vs. Zombies)
 
 > **Introduction to Computational Thinking (Fall 2026) — Final Project**  
-> 厦门大学信息学院《计算思维导论》2026 秋季学期期末大作业
+> 厦门大学信息学院《计算思维导论》2026 秋季学期期末大作业  
+> 🎮 **在线试玩 (GitHub Pages)**：[https://truebeloved.github.io/Nai--final-work/](https://truebeloved.github.io/Nai--final-work/)
 
-一款基于原生 **HTML5 Canvas 2D** 与 **Web Audio API** 构建的零依赖、纯矢量绘制的网页塔防与肉鸽策略游戏。无需安装任何运行环境或外部资源，在任意现代浏览器中即可直接运行。
+一款基于原生 **HTML5 Canvas 2D** 与 **Web Audio API** 构建的零依赖网页塔防与肉鸽策略游戏，内置 **286 张全量高清手绘美术资源**（50 株奶龙植物、33 种卡通僵尸与双 BOSS、196 件肉鸽藏品、6 张手绘主题地图与 3D 标志奶龙）与矢量容灾渲染。无需安装任何运行环境，打开网页或双击 `index.html` 即可畅玩。
 
 ---
 
