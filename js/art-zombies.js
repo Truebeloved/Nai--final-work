@@ -483,31 +483,75 @@
     c.restore();
   }
 
-  /* ---- 高清 AI 手绘卡通僵尸精灵 + 动态行走/啃咬/弹跳动画 ---- */
+  /* ---- 高清 AI 手绘卡通僵尸精灵 + 分型动态行走/啃咬/弹跳/气场特效 ---- */
   function drawZombieSprite(c, img, z, t) {
     var eating = !!z.eating;
-    var stride = Math.sin(t * (z.catapult ? 6.4 : 5.2) + z.seed);
-    var bob = eating ? Math.abs(Math.sin(t * 12 + z.seed)) * 3.0 : Math.abs(stride) * 4.2;
-    var rot = eating ? (-0.09 + Math.sin(t * 13 + z.seed) * 0.09) : (stride * 0.055);
-    var sx = eating ? (1 + Math.sin(t * 13 + z.seed) * 0.05) : (1 - Math.abs(stride) * 0.025);
-    var sy = eating ? (1 - Math.sin(t * 13 + z.seed) * 0.04) : (1 + Math.abs(stride) * 0.03);
+    var isDisco = (z.type === 'dancing' || z.type === 'backup');
+    var isAqua = (z.type === 'duckytube' || z.type === 'snorkel' || z.type === 'dolphinrider');
+    var isIceVeh = (z.type === 'zomboni' || z.type === 'bobsled');
+    var isGiant = (z.type === 'gargantuar' || z.type === 'gargantuar_red');
+    var isEnraged = !!(z.enraged || z.red || z.type === 'gargantuar_red');
+
+    var freq = z.catapult ? 6.4 : (isDisco ? 7.0 : (z.small ? 8.2 : (isGiant ? 3.4 : 5.2)));
+    var stride = Math.sin(t * freq + z.seed);
+    var bob = eating ? Math.abs(Math.sin(t * 12 + z.seed)) * 3.0 : Math.abs(stride) * (isGiant ? 5.2 : 4.2);
+    var rot = eating ? (-0.09 + Math.sin(t * 13 + z.seed) * 0.09) : (stride * (isDisco ? 0.095 : 0.055));
+    var sx = eating ? (1 + Math.sin(t * 13 + z.seed) * 0.055) : (1 - Math.abs(stride) * 0.025);
+    var sy = eating ? (1 - Math.sin(t * 13 + z.seed) * 0.045) : (1 + Math.abs(stride) * 0.032);
     var lift = 0;
 
     if (z.catapult) {
       var throwK = (z.throwT && z.throwT > 0) ? Math.sin(B.clamp(z.throwT / 0.45, 0, 1) * Math.PI) : 0;
-      rot = stride * 0.035 + throwK * 0.14;
-      bob = Math.abs(stride) * 2.2;
+      rot = stride * 0.04 + throwK * 0.16;
+      bob = Math.abs(stride) * 2.4;
+    } else if (isIceVeh) {
+      bob = Math.abs(Math.sin(t * 16 + z.seed)) * 1.4;
+      rot = Math.sin(t * 14 + z.seed) * 0.015;
     } else if (z.flying) {
-      lift = 24 + Math.sin(t * 3.2 + z.seed) * 5;
-      rot = Math.sin(t * 2.5 + z.seed) * 0.05;
+      lift = 26 + Math.sin(t * 3.2 + z.seed) * 5.5;
+      rot = Math.sin(t * 2.4 + z.seed) * 0.06;
     } else if ((z.type === 'polevault' || z.type === 'pogo') && (z.jumps > 0 || z.vaultT > 0)) {
       z.vaultT = z.vaultT || 0;
-      lift = z.vaultT > 0 ? Math.sin(B.clamp(z.vaultT / 0.45, 0, 1) * Math.PI) * 52 : (z.type === 'pogo' ? Math.abs(Math.sin(t * 7.2 + z.seed)) * 18 : 0);
+      lift = z.vaultT > 0
+        ? Math.sin(B.clamp(z.vaultT / 0.45, 0, 1) * Math.PI) * 56
+        : (z.type === 'pogo' ? Math.abs(Math.sin(t * 7.2 + z.seed)) * 20 : 0);
+    } else if (isAqua) {
+      bob = Math.sin(t * 3.2 + z.seed) * 3.2;
+      rot = Math.sin(t * 2.6 + z.seed) * 0.05;
     }
 
-    // 地面柔和投影
-    if (!z.flying) {
-      drawSoftShadow(c, 0, 2, (z.vehicle || z.catapult) ? 44 : 27, 8.5);
+    // 地面柔和投影（飞行/跳跃时随高度缩小变淡）
+    var shScale = B.clamp(1 - lift / 120, 0.45, 1);
+    drawSoftShadow(c, 0, 2, ((z.vehicle || z.catapult || isGiant) ? 44 : 27) * shScale, 8.5 * shScale);
+
+    // 涉水僵尸扩散水波纹
+    if (isAqua && !z.dying) {
+      var wr = (t * 0.85 + z.seed) % 1;
+      c.strokeStyle = 'rgba(205,245,255,' + ((1 - wr) * 0.46).toFixed(2) + ')';
+      c.lineWidth = 1.6;
+      c.beginPath(); c.ellipse(0, 1, 18 + wr * 26, 5 + wr * 7, 0, 0, TAU); c.stroke();
+    }
+    // 狂暴/红眼巨人腥红压迫气场
+    if (isEnraged && !z.dying) {
+      var rg = c.createRadialGradient(0, -52, 8, 0, -52, 56);
+      rg.addColorStop(0, 'rgba(255,55,40,' + (0.22 + 0.1 * Math.sin(t * 8)).toFixed(2) + ')');
+      rg.addColorStop(1, 'rgba(255,30,20,0)');
+      c.fillStyle = rg;
+      c.beginPath(); c.arc(0, -52, 56, 0, TAU); c.fill();
+    }
+    // 舞王迪斯科闪耀星光
+    if (isDisco && !z.dying) {
+      for (var di = 0; di < 2; di++) {
+        var da = t * 2.4 + z.seed + di * Math.PI;
+        c.fillStyle = 'rgba(255,235,125,' + (0.45 + 0.45 * Math.sin(t * 6 + di)).toFixed(2) + ')';
+        c.beginPath(); c.arc(Math.cos(da) * 30, -68 + Math.sin(da * 1.3) * 14, 2.4, 0, TAU); c.fill();
+      }
+    }
+    // 冰车/雪橇尾气冷烟
+    if (isIceVeh && !z.dying) {
+      var sp = (t * 1.4 + z.seed) % 1;
+      c.fillStyle = 'rgba(220,242,255,' + ((1 - sp) * 0.48).toFixed(2) + ')';
+      c.beginPath(); c.arc(28 + sp * 18, -58 - sp * 22, 5 + sp * 7, 0, TAU); c.fill();
     }
     // 蹦极绳索
     if (z.bungee) {
@@ -515,7 +559,7 @@
       c.beginPath(); c.moveTo(0, -86); c.lineTo(0, -340); c.stroke();
     }
 
-    var sz = (z.catapult || z.vehicle) ? 118 : (z.type === 'gargantuar' || z.type === 'gargantuar_red' ? 116 : 106);
+    var sz = (z.catapult || z.vehicle) ? 120 : (isGiant ? 122 : (z.type === 'vaseboss' ? 126 : 108));
 
     c.save();
     c.translate(0, -bob - lift);
@@ -523,6 +567,17 @@
     c.scale(sx, sy);
     c.drawImage(img, -sz / 2, -sz + 8, sz, sz);
     c.restore();
+
+    // 魅惑僵尸漂浮粉红爱心
+    if (z.charmed && !z.dying) {
+      var hp = (t * 1.2 + z.seed) % 1;
+      c.save();
+      c.fillStyle = 'rgba(255,110,195,' + ((1 - hp) * 0.9).toFixed(2) + ')';
+      c.font = 'bold 14px ' + B.FONT;
+      c.textAlign = 'center';
+      c.fillText('♥', Math.sin(t * 4) * 10, -92 - hp * 22);
+      c.restore();
+    }
 
     drawZombieStatusFx(c, z, t);
   }

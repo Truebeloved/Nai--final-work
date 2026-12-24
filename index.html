@@ -4,44 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>奶龙大战僵尸</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
-    margin: 0; padding: 0; height: 100%; background: #1d2a16; overflow: hidden;
-    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    margin: 0; padding: 0; height: 100%; background: #162210; overflow: hidden;
+    font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     user-select: none; -webkit-user-select: none;
   }
   body {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: radial-gradient(circle at 50% 25%, #2c4720 0%, #152110 62%, #0c1409 100%);
-    gap: 8px;
+    background: radial-gradient(circle at 50% 25%, #2a461e 0%, #14210f 62%, #0a1208 100%);
   }
   #wrap {
     position: relative;
-    width: min(98vw, calc((100vh - 32px) * 1000 / 630));
-    height: min(calc(100vh - 32px), calc(98vw * 630 / 1000));
-    max-width: 1400px;
-    box-shadow: 0 18px 60px rgba(0,0,0,.72), 0 0 0 2px rgba(255,226,122,.22);
-    border-radius: 14px; overflow: hidden;
+    width: min(98vw, calc((100vh - 16px) * 1000 / 630));
+    height: min(calc(100vh - 16px), calc(98vw * 630 / 1000));
+    max-width: 1440px;
+    box-shadow: 0 22px 68px rgba(0,0,0,.78), 0 0 0 2.5px rgba(255,218,112,.32), 0 0 0 5px rgba(48,26,8,.65);
+    border-radius: 16px; overflow: hidden;
   }
   #game {
     width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer;
     image-rendering: auto;
-  }
-  #hint-bar {
-    color: rgba(240, 232, 200, 0.68);
-    font-size: 12px; letter-spacing: 0.4px;
-    padding: 2px 12px; border-radius: 999px;
-    background: rgba(10, 18, 8, 0.45);
-    border: 1px solid rgba(255, 226, 122, 0.14);
-    pointer-events: none;
   }
   #rotate-tip {
     display: none; position: fixed; left: 0; right: 0; bottom: 14px; text-align: center;
     color: #ffe58a; font-size: 14px; letter-spacing: 1px; pointer-events: none; z-index: 10;
   }
   @media (max-width: 820px) {
-    #hint-bar { display: none; }
     #wrap {
       width: min(100vw, calc(100vh * 1000 / 630));
       height: min(100vh, calc(100vw * 630 / 1000));
@@ -55,7 +47,6 @@
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas></div>
-<div id="hint-bar">左键 种植/收阳光 · 右键 取消选中 · 1-0 选卡 · S 铲子 · F 倍速 · Space 暂停 · M 静音</div>
 <div id="rotate-tip">↻ 横屏游玩体验更佳</div>
 <script src="js/sprites.js"></script>
 <script src="js/art-plants.js"></script>
@@ -100,7 +91,32 @@ var BTN_ROGUE_MENU = { x: W / 2 + 20, y: 470, w: 230, h: 62 };
 var BTN_RESTART = { x: W / 2 - 140, y: 412, w: 280, h: 64 };
 var BTN_RESUME = { x: W / 2 - 120, y: 380, w: 240, h: 62 };
 
-var FONT = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+var FONT_TITLE = '"ZCOOL KuaiLe","YouYuan","幼圆","PingFang SC","Microsoft YaHei",sans-serif';
+var FONT = '"HarmonyOS Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+
+/* ---- 通用 196 件藏品高清手绘图标渲染（零重名错配，自动回退） ---- */
+function drawRelicIcon(id, cx, cy, sz, fallbackEmoji, glowCol) {
+  var img = window.NLSprites && window.NLSprites.getRelic(id);
+  if (img) {
+    ctx.save();
+    if (glowCol) {
+      var rg = ctx.createRadialGradient(cx, cy, sz * 0.1, cx, cy, sz * 0.62);
+      rg.addColorStop(0, glowCol);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(cx, cy, sz * 0.62, 0, TAU); ctx.fill();
+    }
+    ctx.drawImage(img, cx - sz / 2, cy - sz / 2, sz, sz);
+    ctx.restore();
+    return;
+  }
+  ctx.save();
+  ctx.font = Math.round(sz * 0.7) + 'px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(fallbackEmoji || '❔', cx, cy + 2);
+  ctx.restore();
+}
 
 function cellX(c) { return GRID_X + c * CELL_W + CELL_W / 2; }
 function cellY(r) { return GRID_Y + r * CELL_H + CELL_H / 2; }
@@ -5838,7 +5854,7 @@ function drawProgress() {
     var itotal = state.iz.brains.length;
     fillBarGloss(clamp(eaten / itotal, 0, 1), '#F06A9C', '#FFB8D6');
     var izLvN = IZ_LEVELS[(state.iz && state.iz.level) || 0];
-    drawProgressText('我是僵尸 · 第 ' + (((state.iz && state.iz.level) || 0) + 1) + ' 关「' + izLvN.name + '」 · 已吃脑子 ' + eaten + ' / ' + itotal + ' · 点上方僵尸卡再点草坪派僵尸');
+    drawProgressText('第 ' + (((state.iz && state.iz.level) || 0) + 1) + ' 关 · ' + izLvN.name + '   ·   脑子 ' + eaten + ' / ' + itotal);
     ctx.restore();
     return;
   }
@@ -5848,7 +5864,7 @@ function drawProgress() {
     fillBarGloss(frac, '#D67C32', '#FFC84A');
     var vzc = 0;
     for (var vzi = 0; vzi < state.zombies.length; vzi++) if (!state.zombies[vzi].dying) vzc++;
-    drawProgressText('已砸开罐子 ' + Math.round(frac * totalV) + ' / ' + totalV + ' · 僵尸 ' + vzc + ' · 砸出的植物卡会送上顶部传送带：点卡片再点草坪种下');
+    drawProgressText('陶罐 ' + Math.round(frac * totalV) + ' / ' + totalV + '   ·   场上僵尸 ' + vzc);
     ctx.restore();
     return;
   }
@@ -5953,7 +5969,7 @@ function drawBanner() {
   ctx.globalAlpha = clamp(a, 0, 1);
   ctx.translate(W / 2, 300 - (1 - pop) * 18);
   ctx.scale(0.92 + pop * 0.08, 0.92 + pop * 0.08);
-  ctx.font = 'bold 56px ' + FONT;
+  ctx.font = 'bold 56px ' + FONT_TITLE;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 12;
@@ -6034,8 +6050,8 @@ function drawButton(r, text, t) {
   ctx.strokeStyle = 'rgba(255,252,224,0.45)';
   ctx.stroke();
 
-  // 浮雕立体文字（底高光 + 深巧克力主字）
-  ctx.font = 'bold ' + (text.length > 4 ? 24 : 27) + 'px ' + FONT;
+  // 浮雕立体卡通文字（底高光 + 深巧克力主字）
+  ctx.font = 'bold ' + (text.length > 4 ? 24 : 27) + 'px ' + FONT_TITLE;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(255,248,205,0.68)';
@@ -6260,19 +6276,27 @@ function drawRelicCard(id, x, y, w, h) {
   g.addColorStop(1, bg2);
   ctx.fillStyle = g;
   ctx.fill();
-  ctx.lineWidth = hov ? 4 : 3;
+  // 裁切柔光顶带（不污染描边）
+  ctx.save();
+  roundRect(ctx, x, yy, w, h, 16);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(x, yy, w, h * 0.34);
+  ctx.restore();
+  roundRect(ctx, x, yy, w, h, 16);
+  ctx.lineWidth = hov ? 3.5 : 2.5;
   ctx.strokeStyle = hov ? '#FFFFFF' : bc;
   ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  ctx.font = '58px ' + FONT;
-  ctx.fillText(def.icon, x + w / 2, yy + 62);
+  var rGlow = def.rarity === 'legend' ? 'rgba(224,123,255,0.42)' : (def.rarity === 'rare' ? 'rgba(255,213,74,0.38)' : (def.rarity === 'cursed' ? 'rgba(255,106,122,0.36)' : 'rgba(130,180,255,0.28)'));
+  drawRelicIcon(id, x + w / 2, yy + 62, 84, def.icon, rGlow);
 
-  ctx.font = 'bold 24px ' + FONT;
+  ctx.font = 'bold 23px ' + FONT_TITLE;
   ctx.fillStyle = '#FFF3C4';
-  ctx.fillText(def.name, x + w / 2, yy + 116);
+  ctx.fillText(def.name, x + w / 2, yy + 120);
 
   ctx.font = 'bold 15px ' + FONT;
   ctx.fillStyle = bc;
@@ -6568,11 +6592,9 @@ function drawRogueSidePanels() {
     ctx.fillStyle = rd.rarity === 'cursed' ? 'rgba(160,60,80,0.55)' : (rd.rarity === 'legend' ? 'rgba(180,110,255,0.35)' : 'rgba(255,255,255,0.12)');
     ctx.fill();
     ctx.strokeStyle = hovR ? '#FFFFFF' : (rd.rarity === 'legend' ? '#E07BFF' : (rd.rarity === 'rare' ? '#FFD54A' : (rd.rarity === 'cursed' ? '#FF6A7A' : 'rgba(255,255,255,0.3)')));
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.font = '20px ' + FONT;
-    ctx.fillText(rd.icon, rx + 23, ry + 18);
+    drawRelicIcon(run.relics[j], rx + 23, ry + 17, 30, rd.icon, null);
     if (hovR) tipId = run.relics[j];
   }
   if (shownRelics < run.relics.length) {
@@ -6607,7 +6629,7 @@ function drawRogueMap() {
   /* 顶栏 */
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 28px ' + FONT;
+  ctx.font = 'bold 28px ' + FONT_TITLE;
   ctx.fillStyle = run.inWonder ? '#F0B8FF' : '#FFE27A';
   ctx.fillText(run.inWonder ? '误入奇境' : '奶龙集成战略', 22, 38);
   ctx.font = 'bold 13px ' + FONT;
@@ -6801,14 +6823,14 @@ function drawShopItem(it, x, y, w, h) {
     wrapText('战斗中点左侧空槽位部署，用一次就没了', x + w / 2, yy + 186, w - 28, 24);
   } else {
     var def = RELICS[it.id];
-    ctx.font = '56px ' + FONT;
-    ctx.fillText(def.icon, x + w / 2, yy + 64);
-    ctx.font = 'bold 23px ' + FONT;
+    var sGlow = def.rarity === 'legend' ? 'rgba(224,123,255,0.4)' : (def.rarity === 'rare' ? 'rgba(255,213,74,0.36)' : 'rgba(140,190,255,0.26)');
+    drawRelicIcon(it.id, x + w / 2, yy + 64, 82, def.icon, sGlow);
+    ctx.font = 'bold 22px ' + FONT_TITLE;
     ctx.fillStyle = '#FFF3C4';
     ctx.fillText(def.name, x + w / 2, yy + 126);
-    ctx.font = '17px ' + FONT;
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
-    wrapText(def.desc, x + w / 2, yy + 170, w - 28, 24);
+    ctx.font = '16px ' + FONT;
+    ctx.fillStyle = 'rgba(255,255,255,0.84)';
+    wrapText(def.desc, x + w / 2, yy + 168, w - 28, 23);
   }
 
   var canAfford = run.coins >= it.price && !it.sold;
@@ -6833,7 +6855,7 @@ function drawRogueShop() {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 40px ' + FONT;
+  ctx.font = 'bold 40px ' + FONT_TITLE;
   ctx.fillStyle = '#FFE27A';
   ctx.fillText('奶龙商店', W / 2, 50);
 
@@ -6873,12 +6895,11 @@ function drawMowerShopItem(it, x, y, w, h) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  ctx.font = '58px ' + FONT;
-  ctx.fillText(def.icon, x + w / 2, yy + 62);
+  drawRelicIcon(it.id, x + w / 2, yy + 62, 84, def.icon, mleg ? 'rgba(224,123,255,0.42)' : 'rgba(255,213,74,0.38)');
 
-  ctx.font = 'bold 24px ' + FONT;
+  ctx.font = 'bold 23px ' + FONT_TITLE;
   ctx.fillStyle = '#FFF3C4';
-  ctx.fillText(def.name, x + w / 2, yy + 116);
+  ctx.fillText(def.name, x + w / 2, yy + 118);
 
   ctx.font = 'bold 15px ' + FONT;
   ctx.fillStyle = mleg ? '#E07BFF' : '#FFD54A';
@@ -6910,7 +6931,7 @@ function drawRogueMowerShop() {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 40px ' + FONT;
+  ctx.font = 'bold 40px ' + FONT_TITLE;
   ctx.fillStyle = '#B8FFF8';
   ctx.fillText('除草机交易所', W / 2, 50);
 
@@ -6993,7 +7014,7 @@ function drawRogueReward() {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 54px ' + FONT;
+  ctx.font = 'bold 54px ' + FONT_TITLE;
   ctx.lineJoin = 'round';
   ctx.lineWidth = 10;
   ctx.strokeStyle = '#3A2A08';
@@ -7037,7 +7058,7 @@ function drawRogueOver() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  ctx.font = 'bold 72px ' + FONT;
+  ctx.font = 'bold 72px ' + FONT_TITLE;
   ctx.lineJoin = 'round';
   ctx.lineWidth = 14;
   ctx.strokeStyle = cleared ? '#3A2A08' : '#2A0808';
@@ -7130,7 +7151,7 @@ function drawRogueMetaChoice() {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 50px ' + FONT;
+  ctx.font = 'bold 50px ' + FONT_TITLE;
   ctx.lineJoin = 'round';
   ctx.lineWidth = 10;
   ctx.strokeStyle = '#3A2A08';
@@ -7360,7 +7381,7 @@ function drawCodex() {
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 30px ' + FONT;
+  ctx.font = 'bold 30px ' + FONT_TITLE;
   ctx.fillStyle = '#FFE27A';
   ctx.fillText('奶龙图鉴', 24, 38);
 
@@ -7459,6 +7480,8 @@ function drawCodex() {
     } else if (codex.tab === 'zombie') {
       var gzd = PVZ_ZOMBIES[it.id];
       drawZombiePreviewShape(it.id, x + w / 2, y + 34, gzd && gzd.big ? 0.25 : 0.38, t);
+    } else if (codex.tab === 'relic') {
+      drawRelicIcon(it.id, x + w / 2, y + 40, 58, it.icon, null);
     } else {
       ctx.font = '36px ' + FONT;
       ctx.textAlign = 'center';
@@ -7499,10 +7522,7 @@ function drawCodex() {
     if (codex.tab === 'achieve') { if (list[ul].achieved) unlockedN++; }
     else if (!list[ul].locked) unlockedN++;
   }
-  ctx.fillText((codex.tab === 'achieve' ? '已达成 ' : '已解锁 ') + unlockedN + ' / ' + list.length + ' · 第 ' + (codex.page + 1) + ' / ' + pages + ' 页', 330, 537);
-  ctx.font = '13px ' + FONT;
-  ctx.fillStyle = 'rgba(232,224,255,0.55)';
-  ctx.fillText('点击条目查看详情', 330, 574);
+  ctx.fillText((codex.tab === 'achieve' ? '已达成 ' : '已解锁 ') + unlockedN + ' / ' + list.length + ' · ' + (codex.page + 1) + ' / ' + pages, 330, 537);
 
   // 详情面板
   var item = null;
@@ -7540,6 +7560,9 @@ function drawCodex() {
       var zd2 = PVZ_ZOMBIES[item.id];
       if (zd2 && zd2.big) drawZombiePreviewShape(item.id, dcx, dy + 100, 0.6, t);
       else drawZombiePreviewShape(item.id, dcx, dy + 96, 1.2, t);
+    } else if (codex.tab === 'relic') {
+      var cg2 = item.rarity === 'legend' ? 'rgba(224,123,255,0.45)' : (item.rarity === 'rare' ? 'rgba(255,213,74,0.38)' : (item.rarity === 'cursed' ? 'rgba(255,106,122,0.36)' : 'rgba(130,185,255,0.28)'));
+      drawRelicIcon(item.id, dcx, dy + 88, 114, item.icon, cg2);
     } else {
       ctx.font = '76px ' + FONT;
       ctx.textAlign = 'center';
@@ -7549,7 +7572,7 @@ function drawCodex() {
     if (!item.locked) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 25px ' + FONT;
+    ctx.font = 'bold 25px ' + FONT_TITLE;
     ctx.fillStyle = '#FFF3C4';
     ctx.fillText(item.name, dcx, dy + 168);
     ctx.font = '14px ' + FONT;
@@ -7790,112 +7813,136 @@ function drawRogueConfirm() {
 function drawMenu(t) {
   drawBackground();
 
-  // 电影感暖光暗角（中央通透展现手绘前院，四周聚焦主视觉与按钮）
-  var ov = ctx.createRadialGradient(W / 2, 230, 80, W / 2, H / 2, 640);
-  ov.addColorStop(0, 'rgba(18,32,12,0.34)');
-  ov.addColorStop(0.55, 'rgba(12,24,10,0.56)');
-  ov.addColorStop(1, 'rgba(8,14,6,0.82)');
+  // 电影感暖光暗角（中央通透展现手绘前院，四周自然聚焦）
+  var ov = ctx.createRadialGradient(W / 2, 260, 110, W / 2, H / 2, 660);
+  ov.addColorStop(0, 'rgba(16,30,10,0.18)');
+  ov.addColorStop(0.55, 'rgba(10,22,8,0.44)');
+  ov.addColorStop(1, 'rgba(6,12,5,0.78)');
   ctx.fillStyle = ov;
   ctx.fillRect(0, 0, W, H);
 
-  // 漂浮金色微尘
-  for (var mi = 0; mi < 18; mi++) {
+  // 漂浮金色日光微尘
+  for (var mi = 0; mi < 20; mi++) {
     var mx = ((mi * 67 + t * (10 + (mi % 4) * 4)) % (W + 40)) - 20;
-    var my = 36 + ((mi * 91) % 520) + Math.sin(t * 1.4 + mi) * 14;
-    ctx.fillStyle = 'rgba(255,242,165,' + (0.1 + 0.09 * Math.sin(t * 2.1 + mi)).toFixed(2) + ')';
+    var my = 32 + ((mi * 91) % 540) + Math.sin(t * 1.4 + mi) * 14;
+    ctx.fillStyle = 'rgba(255,244,175,' + (0.12 + 0.1 * Math.sin(t * 2.1 + mi)).toFixed(2) + ')';
     ctx.beginPath(); ctx.arc(mx, my, 2.2 + (mi % 3) * 0.8, 0, TAU); ctx.fill();
   }
 
-  // 两侧主视觉角色柔光聚光灯（左：3D 标志奶龙，右：中分背带裤投篮僵尸）
-  var haloL = ctx.createRadialGradient(132, 146, 10, 132, 146, 98);
-  haloL.addColorStop(0, 'rgba(255,232,115,0.38)');
-  haloL.addColorStop(1, 'rgba(255,232,115,0)');
+  // 主视觉舞台：左 3D 奶龙 vs 右 中分背带裤投篮僵尸（居中聚光灯对峙！）
+  var haloL = ctx.createRadialGradient(268, 290, 16, 268, 290, 138);
+  haloL.addColorStop(0, 'rgba(255,236,125,0.42)');
+  haloL.addColorStop(0.6, 'rgba(255,210,80,0.14)');
+  haloL.addColorStop(1, 'rgba(255,210,80,0)');
   ctx.fillStyle = haloL;
-  ctx.beginPath(); ctx.arc(132, 146, 98, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(268, 290, 138, 0, TAU); ctx.fill();
 
-  var haloR = ctx.createRadialGradient(866, 152, 10, 866, 152, 98);
-  haloR.addColorStop(0, 'rgba(165,220,255,0.28)');
-  haloR.addColorStop(1, 'rgba(165,220,255,0)');
+  var haloR = ctx.createRadialGradient(734, 292, 16, 734, 292, 138);
+  haloR.addColorStop(0, 'rgba(160,218,255,0.34)');
+  haloR.addColorStop(0.6, 'rgba(120,175,255,0.12)');
+  haloR.addColorStop(1, 'rgba(120,175,255,0)');
   ctx.fillStyle = haloR;
-  ctx.beginPath(); ctx.arc(866, 152, 98, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(734, 292, 138, 0, TAU); ctx.fill();
+
+  // 脚底草坪投影
+  ctx.fillStyle = 'rgba(8,18,4,0.38)';
+  ctx.beginPath(); ctx.ellipse(268, 366, 62, 14, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(734, 366, 74, 15, 0, 0, TAU); ctx.fill();
 
   ctx.save();
-  ctx.translate(132, 144);
-  ctx.scale(1.52, 1.52);
+  ctx.translate(268, 286);
+  ctx.scale(1.88, 1.88);
   drawDragonBase({ armPose: 'akimbo' }, t);
   ctx.restore();
 
   ctx.save();
-  ctx.translate(866, 148);
-  ctx.scale(1.22, 1.22);
+  ctx.translate(734, 292);
+  ctx.scale(1.52, 1.52);
   drawZombieHead(t);
   ctx.restore();
 
-  // 立体鎏金主标题「奶龙大战僵尸」
+  // 中央浮雕金色 VS 徽章
   ctx.save();
+  var vsPulse = 1 + Math.sin(t * 2.8) * 0.04;
+  ctx.translate(W / 2, 292);
+  ctx.scale(vsPulse, vsPulse);
+  var vsGlow = ctx.createRadialGradient(0, 0, 6, 0, 0, 56);
+  vsGlow.addColorStop(0, 'rgba(255,215,90,0.45)');
+  vsGlow.addColorStop(1, 'rgba(255,150,30,0)');
+  ctx.fillStyle = vsGlow;
+  ctx.beginPath(); ctx.arc(0, 0, 56, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU);
+  var vsg = ctx.createLinearGradient(0, -34, 0, 34);
+  vsg.addColorStop(0, '#8A4816');
+  vsg.addColorStop(1, '#3E1C06');
+  ctx.fillStyle = vsg;
+  ctx.fill();
+  ctx.strokeStyle = '#FFD95A';
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.font = 'bold 30px ' + FONT_TITLE;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 78px ' + FONT;
-  ctx.lineJoin = 'round';
-  // 投影层
-  ctx.fillStyle = 'rgba(24,10,2,0.58)';
-  ctx.fillText('奶龙大战僵尸', W / 2, 136);
-  // 外深木厚描边
-  ctx.lineWidth = 16;
-  ctx.strokeStyle = '#3B1E06';
-  ctx.strokeText('奶龙大战僵尸', W / 2, 128);
-  // 暖金中层描边
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#B8640C';
-  ctx.strokeText('奶龙大战僵尸', W / 2, 128);
-  // 鎏金渐变填充
-  var tg = ctx.createLinearGradient(0, 84, 0, 174);
-  tg.addColorStop(0, '#FFFBA8');
-  tg.addColorStop(0.38, '#FFE14D');
-  tg.addColorStop(0.75, '#FFA822');
-  tg.addColorStop(1, '#E86B14');
-  ctx.fillStyle = tg;
-  ctx.fillText('奶龙大战僵尸', W / 2, 128);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#3A1804';
+  ctx.strokeText('VS', 0, 2);
+  var vst = ctx.createLinearGradient(0, -14, 0, 16);
+  vst.addColorStop(0, '#FFF8B8');
+  vst.addColorStop(1, '#FFA424');
+  ctx.fillStyle = vst;
+  ctx.fillText('VS', 0, 2);
   ctx.restore();
 
-  // 玩法说明精装木框毛玻璃面板
+  // 雕花木牌缎带 + 立体卡通主标题「奶龙大战僵尸」
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.34)';
-  roundRect(ctx, 134, 210, 732, 200, 18);
-  ctx.fill();
-  roundRect(ctx, 130, 204, 740, 202, 18);
-  var pg = ctx.createLinearGradient(0, 204, 0, 406);
-  pg.addColorStop(0, 'rgba(32, 24, 14, 0.78)');
-  pg.addColorStop(1, 'rgba(18, 28, 14, 0.76)');
-  ctx.fillStyle = pg;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 222, 122, 0.45)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  roundRect(ctx, 135, 209, 730, 192, 14);
-  ctx.strokeStyle = 'rgba(255, 244, 195, 0.14)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  var tGlow = ctx.createRadialGradient(W / 2, 118, 20, W / 2, 118, 270);
+  tGlow.addColorStop(0, 'rgba(255,232,120,0.32)');
+  tGlow.addColorStop(1, 'rgba(255,200,70,0)');
+  ctx.fillStyle = tGlow;
+  ctx.beginPath(); ctx.ellipse(W / 2, 118, 270, 74, 0, 0, TAU); ctx.fill();
 
-  var lines = [
-    '冒险模式：' + TOTAL_WAVES + ' 波僵尸 · 6 张插画地图自选 · 最终波「僵尸大王」登场',
-    'BOSS 挑战：开局 500 阳光，直接迎战僵尸大王',
-    '砸罐模式：砸开罐子，植物卡送上顶部传送带，随机应变',
-    '肉鸽模式：18 档尸潮压境 · 30 层路线 + 误入奇境 · 50 事件与 196 藏品',
-    '我是僵尸：6 大策略关卡，花阳光派僵尸吃光全部脑子'
-  ];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '17.5px ' + FONT;
-  for (var i = 0; i < lines.length; i++) {
-    var ly = 235 + i * 35;
-    if (i > 0) {
-      ctx.fillStyle = 'rgba(255,226,140,0.09)';
-      ctx.fillRect(168, ly - 17.5, 664, 1);
-    }
-    ctx.fillStyle = '#FBF2DC';
-    ctx.fillText(lines[i], W / 2, ly);
+  ctx.font = 'bold 84px ' + FONT_TITLE;
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = 'rgba(24,10,2,0.62)';
+  ctx.fillText('奶龙大战僵尸', W / 2, 126);
+  ctx.lineWidth = 17;
+  ctx.strokeStyle = '#3B1C05';
+  ctx.strokeText('奶龙大战僵尸', W / 2, 116);
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#B8620A';
+  ctx.strokeText('奶龙大战僵尸', W / 2, 116);
+  var tg = ctx.createLinearGradient(0, 72, 0, 160);
+  tg.addColorStop(0, '#FFFDC2');
+  tg.addColorStop(0.36, '#FFE34D');
+  tg.addColorStop(0.75, '#FFA822');
+  tg.addColorStop(1, '#E66812');
+  ctx.fillStyle = tg;
+  ctx.fillText('奶龙大战僵尸', W / 2, 116);
+  ctx.restore();
+
+  // 单行轻盈氛围副标（随悬停按钮动态切换，彻底告别说明书长文！）
+  var tagline = '守护奶龙庭院，开启花园攻防之旅';
+  if (state.hover) {
+    if (inRect(state.hover.x, state.hover.y, BTN_START)) tagline = '穿越六大主题庭院，迎战最终首领僵尸大王';
+    else if (inRect(state.hover.x, state.hover.y, BTN_BOSS)) tagline = '高能阳光开局，直面僵尸大王巅峰对决';
+    else if (inRect(state.hover.x, state.hover.y, BTN_VASE)) tagline = '敲开神秘陶罐，临场应变以弱胜强';
+    else if (inRect(state.hover.x, state.hover.y, BTN_ROGUE)) tagline = '三十层奇遇征程，百件藏品自由构筑流派';
+    else if (inRect(state.hover.x, state.hover.y, BTN_IZOMBIE)) tagline = '逆转攻防视角，率领僵尸大军突破防线';
   }
+  ctx.save();
+  roundRect(ctx, W / 2 - 250, 396, 500, 34, 17);
+  ctx.fillStyle = 'rgba(18, 28, 12, 0.62)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 224, 128, 0.34)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.font = 'bold 16px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FFF3CC';
+  ctx.fillText(tagline, W / 2, 413);
   ctx.restore();
 
   drawButton(BTN_START, '冒险模式', t);
@@ -7904,13 +7951,7 @@ function drawMenu(t) {
   drawButton(BTN_ROGUE, '肉鸽模式', t);
   drawButton(BTN_IZOMBIE, '我是僵尸', t);
 
-  ctx.font = '14.5px ' + FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(252,244,220,0.82)';
-  ctx.fillText('50 种奶龙植物 · 33 种卡通僵尸（含中分背带裤投篮僵尸）· 6 张手绘地图 · 快捷键 1-0 / S / F / 右键取消', W / 2, 554);
-
-  // 顶部角落精装胶囊入口（局外加成 & 图鉴）
+  // 顶部角落精装胶囊入口（成长加成 & 图鉴）
   function drawCornerPill(r, label, cTop, cBot, hovTop, hovBot, borderCol, txtCol, hovTxt) {
     var hv = state.hover && inRect(state.hover.x, state.hover.y, r);
     ctx.save();
@@ -7933,7 +7974,7 @@ function drawMenu(t) {
     ctx.strokeStyle = hv ? '#FFF5C4' : borderCol;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.font = 'bold 18px ' + FONT;
+    ctx.font = 'bold 18px ' + FONT_TITLE;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = hv ? hovTxt : txtCol;
@@ -7945,55 +7986,88 @@ function drawMenu(t) {
 }
 
 function drawPauseOverlay() {
-  ctx.fillStyle = 'rgba(10,20,10,0.6)';
+  ctx.fillStyle = 'rgba(8,16,8,0.68)';
   ctx.fillRect(0, 0, W, H);
-  ctx.font = 'bold 60px ' + FONT;
+  // 精装木纹暂停面板
+  ctx.save();
+  roundRect(ctx, W / 2 - 210, 212, 420, 266, 24);
+  var pg = ctx.createLinearGradient(0, 212, 0, 478);
+  pg.addColorStop(0, '#4A2F16');
+  pg.addColorStop(1, '#26170A');
+  ctx.fillStyle = pg;
+  ctx.fill();
+  ctx.strokeStyle = '#E8B84E';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  roundRect(ctx, W / 2 - 202, 220, 404, 250, 18);
+  ctx.strokeStyle = 'rgba(255,240,190,0.18)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.font = 'bold 54px ' + FONT_TITLE;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#FFE27A';
-  ctx.fillText('暂停中', W / 2, 300);
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#2B1404';
+  ctx.strokeText('游戏暂停', W / 2, 294);
+  ctx.fillStyle = '#FFE47A';
+  ctx.fillText('游戏暂停', W / 2, 294);
+  ctx.restore();
   drawButton(BTN_RESUME, '继续游戏', state.menuT);
   drawExitButton();
 }
 
 function drawEndOverlay(isWin) {
-  ctx.fillStyle = isWin ? 'rgba(10,30,10,0.68)' : 'rgba(30,10,10,0.72)';
+  ctx.fillStyle = isWin ? 'rgba(10,26,10,0.72)' : 'rgba(28,8,8,0.76)';
   ctx.fillRect(0, 0, W, H);
+
+  // 精装结算底座面板
+  ctx.save();
+  roundRect(ctx, W / 2 - 310, 146, 620, 360, 24);
+  var eg = ctx.createLinearGradient(0, 146, 0, 506);
+  if (isWin) { eg.addColorStop(0, 'rgba(66,46,16,0.92)'); eg.addColorStop(1, 'rgba(28,20,8,0.94)'); }
+  else { eg.addColorStop(0, 'rgba(62,22,22,0.92)'); eg.addColorStop(1, 'rgba(26,10,10,0.94)'); }
+  ctx.fillStyle = eg;
+  ctx.fill();
+  ctx.strokeStyle = isWin ? '#FFD85A' : '#FF7A6A';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 74px ' + FONT;
+  ctx.font = 'bold 68px ' + FONT_TITLE;
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 14;
-  ctx.strokeStyle = isWin ? '#3A2A08' : '#2A0808';
-  var title = isWin ? '胜利！' : '僵尸闯进了你家！';
-  if (state.mode === 'vase') title = isWin ? '罐子全砸完啦！' : '僵尸冲进草坪了！';
-  else if (state.mode === 'boss') title = isWin ? 'BOSS 击败！' : '僵尸大王 赢了这局！';
-  else if (state.mode === 'izombie') title = isWin ? '脑子全部到手！' : '阳光用光了…';
-  ctx.strokeText(title, W / 2, 226);
-  ctx.fillStyle = isWin ? '#FFE066' : '#FF7A6A';
-  ctx.fillText(title, W / 2, 226);
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = isWin ? '#3A2406' : '#2A0808';
+  var title = isWin ? '凯旋胜利！' : '防线失守！';
+  if (state.mode === 'vase') title = isWin ? '罐子清零！' : '防线失守！';
+  else if (state.mode === 'boss') title = isWin ? '首领讨伐成功！' : '挑战失败！';
+  else if (state.mode === 'izombie') title = isWin ? '大获全胜！' : '阳光耗尽…';
+  ctx.strokeText(title, W / 2, 224);
+  ctx.fillStyle = isWin ? '#FFE366' : '#FF7A6A';
+  ctx.fillText(title, W / 2, 224);
 
   var sub;
   if (state.mode === 'vase') {
-    sub = '击倒僵尸 ' + state.kills + ' 只';
+    sub = '击败僵尸 ' + state.kills + ' 只';
   } else if (state.mode === 'izombie') {
     var izLvE = IZ_LEVELS[(state.iz && state.iz.level) || 0];
-    if (isWin) sub = '通关「' + izLvE.name + '」· 用时 ' + state.time.toFixed(1) + ' 秒';
+    if (isWin) sub = '通关「' + izLvE.name + '」 · 用时 ' + state.time.toFixed(1) + ' 秒';
     else sub = '剩余脑子 ' + (state.iz ? state.iz.brains.filter(function (b) { return b; }).length : 0) + ' 个 · 剩余阳光 ' + state.sun;
   } else if (state.mode === 'boss') {
-    sub = isWin ? '成功击败僵尸大王 · 击倒僵尸 ' + state.kills + ' 只' : '击倒僵尸 ' + state.kills + ' 只';
+    sub = isWin ? '成功击败僵尸大王 · 击倒 ' + state.kills + ' 只僵尸' : '击倒僵尸 ' + state.kills + ' 只';
   } else {
-    sub = '击倒僵尸 ' + state.kills + ' 只 · 撑到第 ' + Math.max(1, state.waveIndex + 1) + ' 波';
+    sub = '击倒僵尸 ' + state.kills + ' 只 · 抵达第 ' + Math.max(1, state.waveIndex + 1) + ' 波';
   }
-  ctx.font = '26px ' + FONT;
-  ctx.fillStyle = '#F6EEDC';
-  ctx.fillText(sub, W / 2, 318);
+  ctx.font = 'bold 22px ' + FONT;
+  ctx.fillStyle = '#FBF2DC';
+  ctx.fillText(sub, W / 2, 314);
 
   if (isWin && state.mode === 'izombie' && state.iz && state.iz.level + 1 < IZ_LEVELS.length) {
     drawButton(BTN_IZ_NEXT, '下一关', state.menuT);
   }
-  drawButton(BTN_RESTART, state.mode === 'izombie' ? '再来一次' : '再来一局', state.menuT);
+  drawButton(BTN_RESTART, state.mode === 'izombie' ? '再战一局' : '再来一局', state.menuT);
   drawExitButton();
 }
 
@@ -9713,30 +9787,31 @@ function startSetupGame(mapKey, deck, mode) {
 }
 
 var SETUP_MODE_TITLES = {
-  adventure: '冒险模式 · 选卡',
-  boss: 'BOSS 挑战 · 选卡',
-  vase: '砸罐模式 · 选卡（罐中植物来自卡组）'
+  adventure: '冒险模式 · 备战',
+  boss: 'BOSS 挑战 · 备战',
+  vase: '砸罐模式 · 备战'
 };
 
 function drawClassicSetup() {
   var cs = state.cs;
   // 砸罐模式只有白天/黑夜/屋顶（参考原版：无水路关卡）
   var mapOrder = (cs.mode === 'vase') ? ['day', 'night', 'roof'] : CLASSIC_MAP_ORDER;
-  // 背景
+  // 温暖木质庭院底板背景
   var bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#213616');
-  bg.addColorStop(1, '#152410');
+  bg.addColorStop(0, '#273D1B');
+  bg.addColorStop(0.5, '#1D2F14');
+  bg.addColorStop(1, '#121E0C');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 26px ' + FONT;
-  ctx.fillStyle = '#FFE27A';
-  ctx.fillText(SETUP_MODE_TITLES[cs.mode] || SETUP_MODE_TITLES.adventure, 22, 26);
-  ctx.font = '14px ' + FONT;
-  ctx.fillStyle = 'rgba(246,238,220,0.75)';
-  ctx.fillText('选 1~10 种植物（可不选满）· 50 种植物 · 33 种僵尸 · 6 张地图', 350, 28);
+  ctx.font = 'bold 28px ' + FONT_TITLE;
+  ctx.fillStyle = '#FFE47A';
+  ctx.fillText(SETUP_MODE_TITLES[cs.mode] || SETUP_MODE_TITLES.adventure, 24, 28);
+  ctx.font = 'bold 14px ' + FONT;
+  ctx.fillStyle = 'rgba(248,238,210,0.72)';
+  ctx.fillText('选择战场与出战阵容', 280, 30);
 
   // 地图卡片
   for (var i = 0; i < mapOrder.length; i++) {
@@ -9822,12 +9897,12 @@ function drawClassicSetup() {
     }
   }
 
-  // 底部
-  ctx.font = '15px ' + FONT;
+  // 底部阵容进度与悬停植物信息
+  ctx.font = 'bold 16px ' + FONT_TITLE;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#FFE27A';
-  ctx.fillText('已选植物 ' + deck.length + ' / 10（可不选满）', W / 2, 526);
+  ctx.fillStyle = '#FFE47A';
+  ctx.fillText('出战阵容  ' + deck.length + ' / 10', W / 2, 526);
   var hoverTip = null;
   if (state.hover) {
     for (var hi = 0; hi < PVZ_PLANT_ORDER.length; hi++) {
@@ -9840,12 +9915,8 @@ function drawClassicSetup() {
   if (hoverTip) {
     var hd = PVZ_PLANTS[hoverTip];
     ctx.font = '14px ' + FONT;
-    ctx.fillStyle = '#F6EEDC';
-    ctx.fillText(hd.name + '：' + hd.desc, W / 2, 590);
-  } else {
-    ctx.font = '13px ' + FONT;
-    ctx.fillStyle = 'rgba(246,238,220,0.65)';
-    ctx.fillText('点击植物卡片加入/移出卡组', W / 2, 590);
+    ctx.fillStyle = '#FBF2DC';
+    ctx.fillText(hd.name + ' · ' + hd.desc, W / 2, 612);
   }
 
   // 按钮
@@ -9889,7 +9960,7 @@ function drawBtnRect(r, text, primary) {
   ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  ctx.font = 'bold 20px ' + FONT;
+  ctx.font = 'bold 21px ' + FONT_TITLE;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = primary ? '#4A2204' : '#FFF0BE';
@@ -9936,7 +10007,7 @@ function handleClassicSetupDown(x, y) {
 NLPlantArt.bind({ ctx: ctx, roundRect: roundRect, clamp: clamp, rand: rand, FONT: FONT, PLANTS: PLANTS });
 NLZombieArt.bind({ ctx: ctx, roundRect: roundRect, clamp: clamp, cellY: cellY, FONT: FONT, PVZ_ZOMBIES: PVZ_ZOMBIES, drawPvzPlantShape: NLPlantArt.drawPvzPlantShape });
 if (window.NLSprites) {
-  NLSprites.preloadAll(PVZ_PLANT_ORDER, Object.keys(PVZ_ZOMBIES), CLASSIC_MAP_ORDER);
+  NLSprites.preloadAll(PVZ_PLANT_ORDER, Object.keys(PVZ_ZOMBIES), CLASSIC_MAP_ORDER, Object.keys(RELICS));
 }
 ensureCodexDefaults();
 checkAchievements();
